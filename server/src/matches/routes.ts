@@ -25,29 +25,13 @@ export function matchRoutes({ pool, jwtSecret, simulator }: AppDeps): Router {
     res.json({ balls: await listBallsSince(pool, req.params.id, since) });
   });
 
-  // Without an action it bowls one ball.
+  // Bowls one extra ball. There is no way to stop the demo match, which must always be live.
   router.post("/:id/simulate", requireAuth(pool, jwtSecret), requireRole("admin"), async (req, res) => {
     if (req.params.id !== simulator.matchId) {
       res.status(404).json({ error: "This match has no simulator" });
       return;
     }
-    switch (req.body?.action ?? "step") {
-      case "start":
-        simulator.start();
-        res.json({ running: simulator.isRunning });
-        return;
-      case "stop":
-        await simulator.stop();
-        res.json({ running: simulator.isRunning });
-        return;
-      case "step": {
-        const ball = await simulator.step();
-        res.json({ running: simulator.isRunning, ball });
-        return;
-      }
-      default:
-        res.status(400).json({ error: "action must be start, stop or step" });
-    }
+    res.json({ ball: await simulator.step() });
   });
 
   return router;

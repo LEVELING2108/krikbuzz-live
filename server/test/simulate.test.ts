@@ -37,42 +37,34 @@ const simulate = (token: string, body?: object, id = "demo") =>
   request(app).post(`/api/matches/${id}/simulate`).set("Authorization", `Bearer ${token}`).send(body);
 
 async function lastSeq(): Promise<number> {
-  const { rows } = await db.pool.query("SELECT coalesce(max(seq), 0) AS seq FROM balls");
-  return rows[0].seq;
+  const { balls } = (await request(app).get("/api/matches/demo/balls")).body;
+  return balls.at(-1)?.seq ?? 0;
 }
 
-test("only an admin can control the simulator", async () => {
+test("only an admin can bowl a ball", async () => {
   const before = await lastSeq();
   expect((await request(app).post("/api/matches/demo/simulate")).status).toBe(401);
-  for (const action of ["start", "stop", "step", "nonsense", undefined]) {
-    expect((await simulate(fan, { action })).status).toBe(403);
-  }
-  expect(simulator.isRunning).toBe(false);
+  expect((await simulate(fan)).status).toBe(403);
   expect(await lastSeq()).toBe(before);
 });
 
-test("an admin with no body, or with step, bowls one ball", async () => {
-  for (const body of [undefined, {}, { action: "step" }]) {
+test("an admin bowls one ball per call", async () => {
+  for (const body of [undefined, {}]) {
     const before = await lastSeq();
     const res = await simulate(admin, body);
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ running: false, ball: { matchId: "demo", seq: before + 1 } });
+    expect(res.body).toEqual({ ball: expect.objectContaining({ matchId: "demo", seq: before + 1 }) });
     expect(await lastSeq()).toBe(before + 1);
   }
 });
 
-test("an admin can start and stop the match", async () => {
+test("nobody can stop the match, not even an admin", async () => {
+  simulator.start();
+  await simulate(admin, { action: "stop" });
   const before = await lastSeq();
-  expect((await simulate(admin, { action: "start" })).body).toEqual({ running: true });
   await expect.poll(lastSeq, { timeout: 5000 }).toBeGreaterThan(before + 2);
-
-  expect((await simulate(admin, { action: "stop" })).body).toEqual({ running: false });
-  const stoppedAt = await lastSeq();
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(await lastSeq()).toBe(stoppedAt);
 });
 
-test("an unknown action gets 400 and an unknown match 404", async () => {
-  expect((await simulate(admin, { action: "pause" })).status).toBe(400);
-  expect((await simulate(admin, { action: "step" }, "nope")).status).toBe(404);
+test("an unknown match gives 404", async () => {
+  expect((await simulate(admin, undefined, "nope")).status).toBe(404);
 });

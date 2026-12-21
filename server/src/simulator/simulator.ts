@@ -28,10 +28,6 @@ export class Simulator {
     this.random = random;
   }
 
-  get isRunning(): boolean {
-    return this.running;
-  }
-
   start(): void {
     if (this.running) return;
     this.running = true;
