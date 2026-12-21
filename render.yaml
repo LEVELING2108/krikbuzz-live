@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: krikbuzz-live
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: server
+    # Render sets NODE_ENV=production, which would skip the TypeScript compiler.
+    buildCommand: npm ci --include=dev && npm run build
+    # exec lets the server itself receive SIGTERM, so it can close connections cleanly.
+    startCommand: npm run migrate:prod && npm run seed:prod && exec node dist/index.js
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_CERT
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_FAN_PASSWORD
+        sync: false
