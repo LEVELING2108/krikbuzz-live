@@ -16,6 +16,15 @@ Copy `.env.example` to `.env` and set:
 
 ```
 DATABASE_URL=postgres://krikbuzz@127.0.0.1:5442/krikbuzz
+JWT_SECRET=<at least 32 random characters>
+SEED_ADMIN_PASSWORD=<8 or more characters>
+SEED_FAN_PASSWORD=<8 or more characters>
+```
+
+To make a `JWT_SECRET`:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
 API, on http://localhost:3000:
@@ -24,8 +33,11 @@ API, on http://localhost:3000:
 cd server
 npm install
 npm run migrate
+npm run seed
 npm run dev
 ```
+
+`npm run seed` creates `admin@example.com`, `fan1@example.com` and `fan2@example.com` with the passwords from `.env`.
 
 Web client, in a second terminal:
 
