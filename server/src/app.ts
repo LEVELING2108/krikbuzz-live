@@ -1,6 +1,13 @@
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
+import type { Pool } from "pg";
+import { authRoutes } from "./auth/routes.js";
 
-export function createApp() {
+export interface AppDeps {
+  pool: Pool;
+  jwtSecret: string;
+}
+
+export function createApp({ pool, jwtSecret }: AppDeps) {
   const app = express();
 
   app.use(express.json());
@@ -9,5 +16,23 @@ export function createApp() {
     res.json({ status: "ok" });
   });
 
+  app.use("/api/auth", authRoutes(pool, jwtSecret));
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "Not found" });
+  });
+  app.use(handleError);
+
   return app;
 }
+
+const handleError: ErrorRequestHandler = (error, _req, res, next) => {
+  if (res.headersSent) return next(error);
+  // Errors from express.json(), such as malformed JSON, carry a 4xx status.
+  if (error.status >= 400 && error.status < 500) {
+    res.status(error.status).json({ error: "Invalid request body" });
+    return;
+  }
+  console.error(error);
+  res.status(500).json({ error: "Something went wrong" });
+};
