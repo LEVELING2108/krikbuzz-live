@@ -1,0 +1,90 @@
+import type { Express } from "express";
+import request from "supertest";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createApp } from "../src/app.js";
+import { migrate } from "../src/db/migrate.js";
+import { createTestDb } from "./test-db.js";
+
+let db: Awaited<ReturnType<typeof createTestDb>>;
+let app: Express;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  await migrate(db.pool);
+  app = createApp({ pool: db.pool, jwtSecret: "unused" });
+  await db.pool.query(
+    "INSERT INTO matches (id, team_a, team_b, status) VALUES ('other', 'England', 'Pakistan', 'live'), ('empty', 'Nepal', 'Ireland', 'upcoming')",
+  );
+  // Inserted out of order, and past 9, so text sorting or insertion order would show up.
+  for (const [matchId, seq] of [["demo", 10], ["demo", 2], ["demo", 1], ["demo", 9], ["other", 3]]) {
+    await db.pool.query(
+      `INSERT INTO balls (match_id, seq, innings, over, ball, batter, bowler, runs, extra_type)
+       VALUES ($1, $2, 1, 0, 1, 'Batter', 'Bowler', 1, 'wide')`,
+      [matchId, seq],
+    );
+  }
+});
+
+afterAll(() => db?.close());
+
+const getBalls = (path: string) => request(app).get(`/api/matches/${path}`);
+const seqs = async (path: string) =>
+  (await getBalls(path)).body.balls.map((ball: { seq: number }) => ball.seq);
+
+test("GET /api/matches lists the matches, demo included", async () => {
+  const res = await request(app).get("/api/matches");
+  expect(res.status).toBe(200);
+  expect(res.body.matches).toHaveLength(3);
+  expect(res.body.matches).toContainEqual({
+    id: "demo",
+    teamA: "India",
+    teamB: "Australia",
+    status: "live",
+  });
+});
+
+test("balls come back with every field", async () => {
+  const res = await getBalls("demo/balls?since=9");
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({
+    balls: [
+      {
+        matchId: "demo",
+        seq: 10,
+        innings: 1,
+        over: 0,
+        ball: 1,
+        batter: "Batter",
+        bowler: "Bowler",
+        runs: 1,
+        extraType: "wide",
+        wicket: false,
+        commentary: null,
+        createdAt: expect.any(String),
+      },
+    ],
+  });
+});
+
+test("since returns only later balls of that match, in seq order", async () => {
+  expect(await seqs("demo/balls")).toEqual([1, 2, 9, 10]);
+  expect(await seqs("demo/balls?since=0")).toEqual([1, 2, 9, 10]);
+  expect(await seqs("demo/balls?since=1")).toEqual([2, 9, 10]);
+  expect(await seqs("demo/balls?since=5")).toEqual([9, 10]);
+});
+
+test("a since at or past the last ball gives an empty list", async () => {
+  expect(await seqs("demo/balls?since=10")).toEqual([]);
+  expect(await seqs("demo/balls?since=99999999999999999999")).toEqual([]);
+  expect(await seqs("empty/balls")).toEqual([]);
+});
+
+test.each(["abc", "-1", "1.5", "", "1&since=2"])("since=%s is rejected with 400", async (since) => {
+  const res = await getBalls(`demo/balls?since=${since}`);
+  expect(res.status).toBe(400);
+  expect(res.body).toEqual({ error: expect.any(String) });
+});
+
+test("an unknown match gives 404", async () => {
+  expect((await getBalls("nope/balls")).status).toBe(404);
+});
