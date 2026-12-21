@@ -11,15 +11,19 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "migrate": "tsx --env-file-if-exists=../.env src/db/run-migrations.ts",
+    "migrate:prod": "node dist/db/run-migrations.js"
   },
   "dependencies": {
     "express": "^5.3.0",
+    "pg": "^8.23.1",
     "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "@types/ws": "^8.18.2",
     "supertest": "^7.3.2",
