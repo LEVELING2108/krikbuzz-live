@@ -38,7 +38,11 @@ function predict(over: number, bucket: string) {
 }
 
 test("each migration is applied once, even when two runs start together", async () => {
-  expect(firstRuns.flat().sort()).toEqual(["001_schema.sql", "002_demo_match.sql"]);
+  expect(firstRuns.flat().sort()).toEqual([
+    "001_schema.sql",
+    "002_demo_match.sql",
+    "003_balls_innings_index.sql",
+  ]);
   expect(await migrate(db.pool)).toEqual([]);
 });
 
