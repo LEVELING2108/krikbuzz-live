@@ -10,12 +10,13 @@ interface Options {
 
 /** Bowls a never-ending series of matches into the database. */
 export class Simulator {
-  private readonly matchId: string;
+  readonly matchId: string;
   private readonly intervalMs: number;
   private readonly random: () => number;
   private position: { seq: number; state: InningsState } | null = null;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
+  private loop = 0;
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -34,7 +35,7 @@ export class Simulator {
   start(): void {
     if (this.running) return;
     this.running = true;
-    this.schedule(0);
+    this.schedule(0, ++this.loop);
   }
 
   /** Stops the ticking and waits for a ball in progress to be stored. */
@@ -52,7 +53,7 @@ export class Simulator {
     return result;
   }
 
-  private schedule(delay: number): void {
+  private schedule(delay: number, loop: number): void {
     this.timer = setTimeout(async () => {
       const startedAt = performance.now();
       try {
@@ -63,7 +64,8 @@ export class Simulator {
       }
       // Subtract the time spent storing, so the pace does not drift.
       const next = Math.max(0, this.intervalMs - (performance.now() - startedAt));
-      if (this.running) this.schedule(next);
+      // After a quick stop and start, only the newest loop may continue.
+      if (this.running && loop === this.loop) this.schedule(next, loop);
     }, delay);
   }
 

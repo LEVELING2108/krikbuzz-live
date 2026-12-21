@@ -83,3 +83,22 @@ test("start keeps bowling, survives a failed ball, and stop ends it", async () =
   expect((await stored()).length).toBe(count);
   await expectUnbroken(count);
 });
+
+test("a quick stop and start leaves only one loop running", async () => {
+  const simulator = new Simulator(db.pool, { intervalMs: 200 });
+  const step = vi.spyOn(simulator, "step");
+  // Hold the first ball back, so the restart happens while it is being stored.
+  let release = () => {};
+  simulator["queue"] = new Promise<void>((resolve) => (release = resolve));
+  simulator.start();
+  await vi.waitFor(() => expect(step).toHaveBeenCalledOnce());
+  const stopped = simulator.stop();
+  simulator.start();
+  release();
+  await stopped;
+  step.mockClear();
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  await simulator.stop();
+  // One loop bowls about 5 balls in this time; two would bowl about 9.
+  expect(step.mock.calls.length).toBeLessThanOrEqual(6);
+});
