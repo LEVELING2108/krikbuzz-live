@@ -1,8 +1,8 @@
 import type { Ball } from "../matches/balls.js";
+import { BALLS_PER_OVER, isLegal } from "../matches/scoreboard.js";
 
 export const OVERS_PER_INNINGS = 20;
 export const WICKETS_PER_INNINGS = 10;
-const BALLS_PER_OVER = 6;
 
 type Delivery = Pick<Ball, "runs" | "extraType" | "wicket">;
 export type SimulatedBall = Delivery &
@@ -45,9 +45,6 @@ const OUTCOMES: [number, number, Ball["extraType"], boolean][] = [
 export function startInnings(innings: number): InningsState {
   return { innings, legalBalls: 0, wickets: 0, striker: 0, nonStriker: 1 };
 }
-
-const isLegal = (delivery: Delivery) =>
-  delivery.extraType !== "wide" && delivery.extraType !== "no-ball";
 
 /** Bowls the next ball. `random` returns a number from 0 up to 1, like Math.random. */
 export function bowl(state: InningsState, random: () => number): SimulatedBall {
