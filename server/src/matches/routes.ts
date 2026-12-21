@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { AppDeps } from "../app.js";
 import { requireAuth, requireRole } from "../auth/middleware.js";
-import { listBallsSince, listLatestInnings, parseSince } from "./balls.js";
+import { listBallsSince, listLatestInnings, parseSince, SINCE_ERROR } from "./balls.js";
 import { findMatch, listMatches } from "./matches.js";
 import { scoreboard } from "./scoreboard.js";
 
@@ -22,7 +22,7 @@ export function matchRoutes({ pool, jwtSecret, simulator }: AppDeps): Router {
   router.get("/:id/balls", async (req, res) => {
     const since = parseSince(req.query.since);
     if (since === null) {
-      res.status(400).json({ error: "since must be a whole number, 0 or more" });
+      res.status(400).json({ error: SINCE_ERROR });
       return;
     }
     if (!(await findMatch(pool, req.params.id))) {
