@@ -8,12 +8,12 @@ const url = process.env.TEST_DATABASE_URL || "postgres://krikbuzz@127.0.0.1:5442
 /** Gives a test file its own empty schema, so files can run in parallel. */
 export async function createTestDb(): Promise<{ pool: pg.Pool; close: () => Promise<void> }> {
   const schema = `test_${randomUUID().replaceAll("-", "")}`;
-  const admin = createPool(url);
+  const admin = createPool(url, "");
   await admin.query(`CREATE SCHEMA ${schema}`);
 
   const scoped = new URL(url);
   scoped.searchParams.set("options", `-c search_path=${schema}`);
-  const pool = createPool(scoped.href);
+  const pool = createPool(scoped.href, "");
 
   return {
     pool,
