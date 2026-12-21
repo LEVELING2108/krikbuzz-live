@@ -2,10 +2,12 @@ import type { Pool } from "pg";
 import { insertBall, listLatestInnings, type Ball } from "../matches/balls.js";
 import { advance, bowl, startInnings, type InningsState } from "./engine.js";
 
-interface Options {
+export interface SimulatorOptions {
   matchId?: string;
   intervalMs?: number;
   random?: () => number;
+  /** Called with each ball once it is stored. */
+  onBall?: (ball: Ball) => void;
 }
 
 /** Bowls a never-ending series of matches into the database. */
@@ -13,6 +15,7 @@ export class Simulator {
   readonly matchId: string;
   private readonly intervalMs: number;
   private readonly random: () => number;
+  private readonly onBall: (ball: Ball) => void;
   private position: { seq: number; state: InningsState } | null = null;
   private timer: NodeJS.Timeout | null = null;
   private running = false;
@@ -21,11 +24,17 @@ export class Simulator {
 
   constructor(
     private readonly pool: Pool,
-    { matchId = "demo", intervalMs = 2000, random = Math.random }: Options = {},
+    {
+      matchId = "demo",
+      intervalMs = 2000,
+      random = Math.random,
+      onBall = () => {},
+    }: SimulatorOptions = {},
   ) {
     this.matchId = matchId;
     this.intervalMs = intervalMs;
     this.random = random;
+    this.onBall = onBall;
   }
 
   start(): void {
@@ -76,6 +85,7 @@ export class Simulator {
       ...bowl(state, this.random),
     });
     this.position = { seq: ball.seq, state: advance(state, ball) };
+    this.onBall(ball);
     return ball;
   }
 

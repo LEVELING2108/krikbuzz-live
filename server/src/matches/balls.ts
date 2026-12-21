@@ -23,6 +23,8 @@ const COLUMNS = `match_id AS "matchId", seq, innings, over, ball, batter, bowler
 
 const MAX_SEQ = 2_147_483_647; // Largest value the seq column can hold.
 
+export const SINCE_ERROR = "since must be a whole number, 0 or more";
+
 /** Reads a "since" query value. Missing means from the start; null means invalid. */
 export function parseSince(value: unknown): number | null {
   if (value === undefined) return 0;
@@ -30,13 +32,27 @@ export function parseSince(value: unknown): number | null {
   return Math.min(Number(value), MAX_SEQ);
 }
 
-/** Every ball after the given seq, in order. */
-export async function listBallsSince(pool: Pool, matchId: string, since: number): Promise<Ball[]> {
+/** Every ball after the given seq, in order. With a limit, only the first ones. */
+export async function listBallsSince(
+  pool: Pool,
+  matchId: string,
+  since: number,
+  limit: number | null = null, // In Postgres, LIMIT NULL means no limit.
+): Promise<Ball[]> {
   const { rows } = await pool.query<Ball>(
-    `SELECT ${COLUMNS} FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq`,
-    [matchId, since],
+    `SELECT ${COLUMNS} FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
+    [matchId, since, limit],
   );
   return rows;
+}
+
+/** The seq of the match's last ball, or 0 before the first one. */
+export async function latestSeq(pool: Pool, matchId: string): Promise<number> {
+  const { rows } = await pool.query<{ seq: number }>(
+    "SELECT coalesce(max(seq), 0) AS seq FROM balls WHERE match_id = $1",
+    [matchId],
+  );
+  return rows[0]!.seq;
 }
 
 /** The balls of the match's most recent innings, in order. */
