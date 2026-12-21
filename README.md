@@ -55,3 +55,15 @@ The tests need the local Postgres running. Each test file uses its own temporary
 cd server
 npm test
 ```
+
+## Deploy
+
+The app runs on Render, from [render.yaml](render.yaml), with Postgres on Aiven. Render builds `main` after CI passes, and applies new migrations each time the server starts.
+
+1. Create a free PostgreSQL service on Aiven, in the region closest to Singapore.
+2. In Render, choose **New > Blueprint** and pick this repo.
+3. Enter the values Render asks for:
+   - `DATABASE_URL`: the Service URI from Aiven
+   - `DATABASE_CA_CERT`: the full CA certificate from Aiven, including the `BEGIN` and `END` lines
+   - `SEED_ADMIN_PASSWORD` and `SEED_FAN_PASSWORD`: 8 or more characters each
+4. Point an uptime monitor at `/api/health`, every 5 minutes. Render's free plan puts a service to sleep after 15 minutes without traffic.
