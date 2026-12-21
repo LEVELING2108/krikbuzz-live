@@ -41,7 +41,32 @@ test("GET /api/matches lists the matches, demo included", async () => {
     teamA: "India",
     teamB: "Australia",
     status: "live",
+    score: expect.any(Object),
   });
+});
+
+test("each match carries the score of its current innings", async () => {
+  await db.pool.query("INSERT INTO matches (id, team_a, team_b, status) VALUES ('scored', 'A', 'B', 'live')");
+  const balls = [
+    [1, 1, 6, "none", false], // An earlier innings, which must not count.
+    [2, 2, 4, "none", false],
+    [3, 2, 1, "wide", false],
+    [4, 2, 0, "none", true],
+  ];
+  for (const [seq, innings, runs, extraType, wicket] of balls) {
+    await db.pool.query(
+      `INSERT INTO balls (match_id, seq, innings, over, ball, batter, bowler, runs, extra_type, wicket)
+       VALUES ('scored', $1, $2, 1, 1, 'Batter', 'Bowler', $3, $4, $5)`,
+      [seq, innings, runs, extraType, wicket],
+    );
+  }
+  const { matches } = (await request(app).get("/api/matches")).body;
+  const score = (id: string) => matches.find((match: { id: string }) => match.id === id).score;
+  // 5 runs from 2 legal balls is 15 an over.
+  expect(score("scored")).toEqual({ innings: 2, runs: 5, wickets: 1, overs: "0.2", runRate: 15 });
+  expect(score("empty")).toEqual({ innings: 1, runs: 0, wickets: 0, overs: "0.0", runRate: 0 });
+  await db.pool.query("DELETE FROM balls WHERE match_id = 'scored'");
+  await db.pool.query("DELETE FROM matches WHERE id = 'scored'");
 });
 
 test("balls come back with every field", async () => {

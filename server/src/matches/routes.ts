@@ -1,15 +1,22 @@
 import { Router } from "express";
 import type { AppDeps } from "../app.js";
 import { requireAuth, requireRole } from "../auth/middleware.js";
-import { listBallsSince, parseSince } from "./balls.js";
+import { listBallsSince, listLatestInnings, parseSince } from "./balls.js";
 import { findMatch, listMatches } from "./matches.js";
+import { scoreboard } from "./scoreboard.js";
 
 // Reading the score is public; only actions such as predicting need a login.
 export function matchRoutes({ pool, jwtSecret, simulator }: AppDeps): Router {
   const router = Router();
 
   router.get("/", async (_req, res) => {
-    res.json({ matches: await listMatches(pool) });
+    const matches = await Promise.all(
+      (await listMatches(pool)).map(async (match) => {
+        const balls = await listLatestInnings(pool, match.id);
+        return { ...match, score: { innings: balls[0]?.innings ?? 1, ...scoreboard(balls) } };
+      }),
+    );
+    res.json({ matches });
   });
 
   router.get("/:id/balls", async (req, res) => {
