@@ -8,8 +8,8 @@ const jwtSecret = process.env.JWT_SECRET ?? "";
 if (jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
 
 const pool = createPool();
-const server = createServer(createApp({ pool, jwtSecret }));
 const simulator = new Simulator(pool);
+const server = createServer(createApp({ pool, jwtSecret, simulator }));
 
 server.listen(port, () => {
   console.log(`Server listening on port ${port}`);

@@ -6,6 +6,7 @@ import { createApp } from "../src/app.js";
 import { requireAuth, requireRole } from "../src/auth/middleware.js";
 import { migrate } from "../src/db/migrate.js";
 import { seedUsers } from "../src/db/seed.js";
+import { Simulator } from "../src/simulator/simulator.js";
 import { createTestDb } from "./test-db.js";
 
 const jwtSecret = "test-only-value-that-is-long-enough";
@@ -20,7 +21,7 @@ beforeAll(async () => {
   db = await createTestDb();
   await migrate(db.pool);
   await seedUsers(db.pool, { admin: adminPassword, fan: fanPassword });
-  app = createApp({ pool: db.pool, jwtSecret });
+  app = createApp({ pool: db.pool, jwtSecret, simulator: new Simulator(db.pool) });
 
   guarded = express();
   guarded.use(requireAuth(db.pool, jwtSecret));

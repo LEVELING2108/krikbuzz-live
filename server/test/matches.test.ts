@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../src/app.js";
 import { migrate } from "../src/db/migrate.js";
+import { Simulator } from "../src/simulator/simulator.js";
 import { createTestDb } from "./test-db.js";
 
 let db: Awaited<ReturnType<typeof createTestDb>>;
@@ -11,7 +12,7 @@ let app: Express;
 beforeAll(async () => {
   db = await createTestDb();
   await migrate(db.pool);
-  app = createApp({ pool: db.pool, jwtSecret: "unused" });
+  app = createApp({ pool: db.pool, jwtSecret: "unused", simulator: new Simulator(db.pool) });
   await db.pool.query(
     "INSERT INTO matches (id, team_a, team_b, status) VALUES ('other', 'England', 'Pakistan', 'live'), ('empty', 'Nepal', 'Ireland', 'upcoming')",
   );
