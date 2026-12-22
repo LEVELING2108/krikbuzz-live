@@ -55,6 +55,15 @@ export async function latestSeq(pool: Pool, matchId: string): Promise<number> {
   return rows[0]!.seq;
 }
 
+/** The innings now being played, or 1 before the first ball. */
+export async function latestInnings(pool: Pool, matchId: string): Promise<number> {
+  const { rows } = await pool.query<{ innings: number }>(
+    "SELECT coalesce(max(innings), 1) AS innings FROM balls WHERE match_id = $1",
+    [matchId],
+  );
+  return rows[0]!.innings;
+}
+
 /** The balls of the match's most recent innings, in order. */
 export async function listLatestInnings(pool: Pool, matchId: string): Promise<Ball[]> {
   const { rows } = await pool.query<Ball>(

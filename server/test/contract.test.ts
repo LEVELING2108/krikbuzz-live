@@ -112,3 +112,23 @@ test("POST /api/matches/:id/simulate is admin only", async () => {
   expect((await call("POST", path, undefined, fan)).status).toBe(403);
   expect((await call("POST", path, undefined, admin)).status).toBe(200);
 });
+
+test("POST /api/matches/:id/predictions {innings, over, bucket} takes 0-5, 6-10 or 11+", async () => {
+  const fan = await login("fan2@example.com", passwords.fan);
+  const path = "/api/matches/demo/predictions";
+  const [last] = (await listen("matchId=demo", 1)) as [{ innings: number }];
+  // Late overs of the next innings, which are seconds away even at test speed.
+  const innings = last.innings + 1;
+  const buckets = ["0-5", "6-10", "11+"];
+  for (const [i, bucket] of buckets.entries()) {
+    expect((await call("POST", path, { innings, over: 18 + i, bucket }, fan)).status).toBe(201);
+  }
+  expect((await call("POST", path, { innings, over: 17, bucket: "12+" }, fan)).status).toBe(400);
+  expect((await call("POST", path, { innings, over: 18, bucket: "0-5" }, fan)).status).toBe(409);
+});
+
+test("GET /api/matches/:id/leaderboard", async () => {
+  const { status, body } = await call("GET", "/api/matches/demo/leaderboard");
+  expect(status).toBe(200);
+  expect(Array.isArray(body.leaderboard)).toBe(true);
+});
