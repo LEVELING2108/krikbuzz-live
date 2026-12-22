@@ -132,3 +132,10 @@ test("GET /api/matches/:id/leaderboard", async () => {
   expect(status).toBe(200);
   expect(Array.isArray(body.leaderboard)).toBe(true);
 });
+
+test("POST /api/matches/:id/chat {text}", async () => {
+  const fan = await login("fan1@example.com", passwords.fan);
+  const res = await call("POST", "/api/matches/demo/chat", { text: "Contract check" }, fan);
+  expect(res.status).toBe(201);
+  expect(res.body.message).toMatchObject({ text: "Contract check" });
+});
