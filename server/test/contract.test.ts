@@ -47,14 +47,16 @@ async function call(method: string, path: string, body?: object, token?: string)
 const login = async (email: string, password: string): Promise<string> =>
   (await call("POST", "/api/auth/login", { email, password })).body.token;
 
-/** The first `count` messages from /ws. */
+/** The first `count` ball messages from /ws. Other updates, such as chat, are skipped. */
 function listen(query: string, count: number): Promise<Record<string, unknown>[]> {
   return new Promise((resolve, reject) => {
     const messages: Record<string, unknown>[] = [];
     const socket = new WebSocket(`ws://${host}/ws?${query}`);
     socket.on("error", reject);
     socket.on("message", (data) => {
-      messages.push(JSON.parse(data.toString()));
+      const message = JSON.parse(data.toString());
+      if (message.type !== "ball") return;
+      messages.push(message);
       if (messages.length !== count) return;
       socket.terminate();
       resolve(messages.slice()); // More may already have arrived.
@@ -91,10 +93,19 @@ test("GET /api/matches/:id/balls?since=<seq> returns every ball after seq", asyn
   expect(body.balls.slice(0, 3).map((ball: { seq: number }) => ball.seq)).toEqual([4, 5, 6]);
 });
 
-test("/ws?matchId=<id>&since=<seq> sends balls with an increasing integer seq", async () => {
+test("/ws?matchId=<id>&since=<seq> sends balls with an increasing integer seq, and only balls carry a seq", async () => {
+  const everything: Record<string, unknown>[] = [];
+  const raw = new WebSocket(`ws://${host}/ws?matchId=demo&since=2`);
+  raw.on("message", (data) => everything.push(JSON.parse(data.toString())));
   const messages = await listen("matchId=demo&since=2", 10);
   expect(messages.every((message) => message.type === "ball")).toBe(true);
   expect(messages.map((message) => message.seq)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  await expect.poll(() => everything.filter((m) => m.type === "commentary").length).toBeGreaterThan(0);
+  raw.terminate();
+  // Whatever else arrives, seq only appears on balls, and only ever goes up.
+  const seqs = everything.filter((m) => "seq" in m);
+  expect(seqs.every((m) => m.type === "ball")).toBe(true);
+  expect(seqs.map((m) => m.seq)).toEqual([...seqs.map((m) => m.seq as number)].sort((a, b) => a - b));
 });
 
 test("the WebSocket and the balls endpoint describe a ball the same way", async () => {

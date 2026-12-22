@@ -91,3 +91,16 @@ export async function insertBall(
   );
   return rows[0]!;
 }
+
+export async function setCommentary(
+  pool: Pool,
+  matchId: string,
+  seq: number,
+  commentary: string,
+): Promise<void> {
+  await pool.query("UPDATE balls SET commentary = $3 WHERE match_id = $1 AND seq = $2", [
+    matchId,
+    seq,
+    commentary,
+  ]);
+}
