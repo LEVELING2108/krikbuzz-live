@@ -126,3 +126,9 @@ test("POST /api/matches/:id/predictions {innings, over, bucket} takes 0-5, 6-10 
   expect((await call("POST", path, { innings, over: 17, bucket: "12+" }, fan)).status).toBe(400);
   expect((await call("POST", path, { innings, over: 18, bucket: "0-5" }, fan)).status).toBe(409);
 });
+
+test("GET /api/matches/:id/leaderboard", async () => {
+  const { status, body } = await call("GET", "/api/matches/demo/leaderboard");
+  expect(status).toBe(200);
+  expect(Array.isArray(body.leaderboard)).toBe(true);
+});
