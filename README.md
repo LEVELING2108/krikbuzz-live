@@ -2,6 +2,8 @@
 
 Live cricket match centre: ball-by-ball updates, over predictions, a leaderboard, fan chat and "Ask the match".
 
+Live: https://krikbuzz-live-94js.onrender.com (health check at [`/api/health`](https://krikbuzz-live-94js.onrender.com/api/health))
+
 ## Run locally
 
 Needs Node.js 22.12 or newer and Docker.
