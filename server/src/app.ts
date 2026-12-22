@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
 import { authRoutes } from "./auth/routes.js";
 import { matchRoutes } from "./matches/routes.js";
+import { predictionRoutes } from "./predictions/routes.js";
 import type { Simulator } from "./simulator/simulator.js";
 
 export interface AppDeps {
@@ -21,6 +22,7 @@ export function createApp({ pool, jwtSecret, simulator }: AppDeps) {
 
   app.use("/api/auth", authRoutes(pool, jwtSecret));
   app.use("/api/matches", matchRoutes({ pool, jwtSecret, simulator }));
+  app.use("/api/matches/:id/predictions", predictionRoutes({ pool, jwtSecret, simulator }));
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found" });
