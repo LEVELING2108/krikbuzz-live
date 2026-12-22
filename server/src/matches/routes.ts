@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from "../auth/middleware.js";
 import { listBallsSince, listLatestInnings, parseSince, SINCE_ERROR } from "./balls.js";
 import { findMatch, listMatches } from "./matches.js";
 import { scoreboard } from "./scoreboard.js";
+import { leaderboard } from "../predictions/scoring.js";
 
 // Reading the score is public; only actions such as predicting need a login.
 export function matchRoutes({ pool, jwtSecret, simulator }: AppDeps): Router {
@@ -30,6 +31,14 @@ export function matchRoutes({ pool, jwtSecret, simulator }: AppDeps): Router {
       return;
     }
     res.json({ balls: await listBallsSince(pool, req.params.id, since) });
+  });
+
+  router.get("/:id/leaderboard", async (req, res) => {
+    if (!(await findMatch(pool, req.params.id))) {
+      res.status(404).json({ error: "Match not found" });
+      return;
+    }
+    res.json({ leaderboard: await leaderboard(pool, req.params.id) });
   });
 
   // Bowls one extra ball. There is no way to stop the demo match, which must always be live.

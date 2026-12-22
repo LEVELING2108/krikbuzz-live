@@ -52,6 +52,14 @@ export class Hub {
     }
   }
 
+  /** Sends a message, such as a leaderboard update, to every fan of a match. */
+  broadcast(matchId: string, message: { type: string; [field: string]: unknown }): void {
+    const data = JSON.stringify({ ...message, matchId });
+    for (const fan of this.fans) {
+      if (fan.matchId === matchId && fan.socket.readyState === WebSocket.OPEN) fan.socket.send(data);
+    }
+  }
+
   /** Disconnects every fan, so they reconnect to a server that is staying up. */
   async close(): Promise<void> {
     clearInterval(this.heartbeat);
