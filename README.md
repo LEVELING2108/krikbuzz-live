@@ -2,6 +2,8 @@
 
 Live cricket match centre: ball-by-ball updates, over predictions, a leaderboard, fan chat and "Ask the match".
 
+Live: https://krikbuzz-live-94js.onrender.com (health check at [`/api/health`](https://krikbuzz-live-94js.onrender.com/api/health))
+
 ## Run locally
 
 Needs Node.js 22.12 or newer and Docker.
@@ -60,7 +62,7 @@ npm test
 
 The app runs on Render, from [render.yaml](render.yaml), with Postgres on Aiven. Render builds `main` after CI passes, and applies new migrations each time the server starts.
 
-1. Create a free PostgreSQL service on Aiven, in the region closest to Singapore.
+1. Create a free PostgreSQL service on Aiven. Aiven picks the region; ours is in Bangalore, so `render.yaml` uses Singapore, the closest Render region.
 2. In Render, choose **New > Blueprint** and pick this repo.
 3. Enter the values Render asks for:
    - `DATABASE_URL`: the Service URI from Aiven
