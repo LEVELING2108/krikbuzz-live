@@ -1,22 +1,8 @@
-import { Link, Route, Routes, useParams } from "react-router";
-import { Header } from "./components/Header";
+import { Route, Routes } from "react-router";
 import { LogIn } from "./screens/LogIn";
+import { MatchScreen } from "./screens/MatchScreen";
 import { MatchList } from "./screens/MatchList";
 import { SignUp } from "./screens/SignUp";
-
-/** Stands in for the match screen, which comes next. */
-function MatchStandIn() {
-  const { id } = useParams();
-  return (
-    <>
-      <Header />
-      <main className="page">
-        <h1>Match {id}</h1>
-        <p className="muted">The match screen is on its way. <Link to="/">Back to matches</Link></p>
-      </main>
-    </>
-  );
-}
 
 export function App() {
   return (
@@ -24,7 +10,7 @@ export function App() {
       <Route path="/" element={<MatchList />} />
       <Route path="/signup" element={<SignUp />} />
       <Route path="/login" element={<LogIn />} />
-      <Route path="/match/:id/*" element={<MatchStandIn />} />
+      <Route path="/match/:id/*" element={<MatchScreen />} />
       <Route path="*" element={<MatchList />} />
     </Routes>
   );
