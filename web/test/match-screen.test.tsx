@@ -1,0 +1,145 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, expect, test, vi } from "vitest";
+import { AuthProvider } from "../src/auth";
+import { MatchScreen } from "../src/screens/MatchScreen";
+import { balls } from "./balls";
+import { fakeApi, user } from "./fake-api";
+
+afterEach(() => localStorage.clear());
+
+function open(path = "/match/demo") {
+  render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/" element={<p>All matches</p>} />
+          <Route path="/match/:id/*" element={<MatchScreen />} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
+  );
+  return userEvent.setup();
+}
+
+const match = {
+  id: "demo", teamA: "India", teamB: "Australia", status: "live",
+  score: { innings: 1, runs: 0, wickets: 0, overs: "0.0", runRate: 0 }, recentSince: 40,
+};
+const list = { status: 200, body: { matches: [match] } };
+
+// Seven balls of India's innings: 1, 4, W, 0, 6, 2 ends over 1 (13 runs); then a single with no line yet.
+const played = balls(1, [1, 4, "W", 0, 6, 2, 1]);
+played[6]!.commentary = null;
+
+test("the scoreboard shows the batting side, the score, the overs and this over in words", async () => {
+  const fetch = fakeApi(list, { status: 200, body: { balls: played } });
+  open();
+
+  const board = await screen.findByRole("region", { name: "Scoreboard" });
+  expect(board).toHaveTextContent("1st innings");
+  expect(board).toHaveTextContent("India");
+  expect(board).toHaveTextContent("14/1");
+  expect(board).toHaveTextContent("1.1 / 10 ov");
+  expect(board).toHaveTextContent("RR 12.00");
+  expect(board).toHaveTextContent("India bat first · Australia bowl");
+  expect(board).toHaveTextContent("Bat Aarav Mehta · Bowl Max Thornton");
+  expect(within(board).getByRole("img", { name: "1 run" })).toBeInTheDocument();
+  expect(within(board).getByRole("status")).toHaveTextContent("Live");
+
+  // Only the recent balls are asked for, not the whole history.
+  expect(fetch.mock.calls[1]![0]).toBe("/api/matches/demo/balls?since=40");
+});
+
+test("the feed is newest first, says when an over ended, and marks a line still coming", async () => {
+  fakeApi(list, { status: 200, body: { balls: played } });
+  open();
+
+  const feed = await screen.findByRole("list", { name: "Ball by ball, newest first" });
+  const rows = within(feed).getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("1.1");
+  expect(rows[0]).toHaveTextContent("Max Thornton to Aarav Mehta");
+  expect(rows[0]).toHaveTextContent("Commentary coming…");
+  expect(within(rows[0]!).getByRole("img", { name: "1 run" })).toBeInTheDocument();
+  expect(rows[1]).toHaveTextContent("End of over 1 · 13 runs");
+  expect(rows[2]).toHaveTextContent("0.6");
+  expect(rows[2]).toHaveTextContent(played[5]!.commentary!);
+  expect(within(rows[5]!).getByRole("img", { name: "Wicket" })).toBeInTheDocument();
+  expect(rows.at(-1)).toHaveTextContent("India innings");
+});
+
+test("before the first ball the feed says it is waiting", async () => {
+  fakeApi(list, { status: 200, body: { balls: [] } });
+  open();
+  expect(await screen.findByText("Waiting for the first ball…")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("No balls yet");
+});
+
+test("the tabs say which one is open, and the others are on their way", async () => {
+  fakeApi(list, { status: 200, body: { balls: played } });
+  const ui = open();
+
+  const tabs = await screen.findByRole("navigation", { name: "Match sections" });
+  expect(within(tabs).getByRole("link", { name: "Feed" })).toHaveAttribute("aria-current", "page");
+  await ui.click(within(tabs).getByRole("link", { name: "Chat" }));
+  expect(within(tabs).getByRole("link", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByText("Coming soon")).toBeInTheDocument();
+  // The scoreboard stays on every tab.
+  expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("14/1");
+});
+
+test("the back link goes to all matches", async () => {
+  fakeApi(list, { status: 200, body: { balls: played } });
+  const ui = open();
+  await ui.click(await screen.findByRole("link", { name: "Back to matches" }));
+  expect(screen.getByText("All matches")).toBeInTheDocument();
+});
+
+test("an admin can bowl the next ball; a fan can't", async () => {
+  localStorage.setItem("krikbuzz-auth", JSON.stringify({ token: "t", user: { ...user, role: "admin" } }));
+  const fetch = fakeApi(list, { status: 200, body: { balls: played } }, { status: 200, body: { ball: played[0] } });
+  const ui = open();
+
+  await ui.click(await screen.findByRole("button", { name: "Bowl next ball" }));
+  const [url, init] = fetch.mock.calls[2]!;
+  expect(url).toBe("/api/matches/demo/simulate");
+  expect(init?.method).toBe("POST");
+  expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer t");
+});
+
+test("a fan sees no simulator button", async () => {
+  localStorage.setItem("krikbuzz-auth", JSON.stringify({ token: "t", user }));
+  fakeApi(list, { status: 200, body: { balls: played } });
+  open();
+  await screen.findByRole("region", { name: "Scoreboard" });
+  expect(screen.queryByRole("button", { name: "Bowl next ball" })).not.toBeInTheDocument();
+});
+
+test("while the balls load, screen readers hear it", () => {
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  open();
+  expect(screen.getByRole("status")).toHaveTextContent("Loading balls…");
+});
+
+test("if the feed can't load it says so, and Retry tries again", async () => {
+  fakeApi(list, { status: 500 }, list, { status: 200, body: { balls: played } });
+  const ui = open();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the feed.");
+  await ui.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("region", { name: "Scoreboard" })).toHaveTextContent("14/1");
+});
+
+test("an unknown match says so", async () => {
+  fakeApi(list);
+  open("/match/nope");
+  expect(await screen.findByRole("heading", { name: "Match not found" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "See all matches" })).toBeInTheDocument();
+});
+
+test("a fan's name stays in the header", async () => {
+  localStorage.setItem("krikbuzz-auth", JSON.stringify({ token: "t", user }));
+  fakeApi(list, { status: 200, body: { balls: played } });
+  open();
+  expect(await screen.findByText("Priya Sharma")).toBeInTheDocument();
+});

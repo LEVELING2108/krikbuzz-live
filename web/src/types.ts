@@ -9,6 +9,8 @@ export interface Match {
   status: MatchStatus;
   /** The innings being played now. Innings keep counting up: odd ones are teamA batting. */
   score: { innings: number; runs: number; wickets: number; overs: string; runRate: number };
+  /** Ask for balls after this seq to get the last two matches, not the whole history. */
+  recentSince: number;
 }
 
 /** The side batting in an innings: the first team in odd innings, the second in even ones. */
