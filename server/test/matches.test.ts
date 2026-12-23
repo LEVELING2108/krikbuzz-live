@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../src/app.js";
 import { migrate } from "../src/db/migrate.js";
+import { listBallsSince } from "../src/matches/balls.js";
 import { Simulator } from "../src/simulator/simulator.js";
 import { createTestDb } from "./test-db.js";
 
@@ -113,4 +114,26 @@ test.each(["abc", "-1", "1.5", "", "1&since=2"])("since=%s is rejected with 400"
 
 test("an unknown match gives 404", async () => {
   expect((await getBalls("nope/balls")).status).toBe(404);
+});
+
+test("a long history is sent in chunks, with every ball in order and nothing changed", async () => {
+  await db.pool.query("INSERT INTO matches (id, team_a, team_b, status) VALUES ('long', 'India', 'Australia', 'live')");
+  // More than two chunks' worth, so chunk edges show up if a ball is lost or repeated.
+  await db.pool.query(
+    `INSERT INTO balls (match_id, seq, innings, over, ball, batter, bowler, runs, extra_type, commentary)
+     SELECT 'long', n, 1, 1, 1, 'Batter', 'Bowler', n % 7, 'none', 'Line ' || n FROM generate_series(1, 2500) AS n`,
+  );
+
+  const res = await getBalls("long/balls?since=0");
+  expect(res.status).toBe(200);
+  expect(res.headers["content-type"]).toMatch(/^application\/json/);
+  expect(res.headers["transfer-encoding"]).toBe("chunked");
+  expect(res.body.balls.map((ball: { seq: number }) => ball.seq)).toEqual(
+    Array.from({ length: 2500 }, (_, i) => i + 1),
+  );
+  // Each ball is exactly what the database query gives.
+  const expected = JSON.parse(JSON.stringify(await listBallsSince(db.pool, "long", 0)));
+  expect(res.body.balls).toEqual(expected);
+
+  expect(await seqs("long/balls?since=1200")).toEqual(Array.from({ length: 1300 }, (_, i) => i + 1201));
 });
