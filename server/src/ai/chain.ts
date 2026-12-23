@@ -1,0 +1,33 @@
+import { AiError, type Generate } from "./generate.js";
+
+export interface Provider {
+  name: string;
+  generate: Generate;
+}
+
+const QUOTA_PAUSE_MS = 10 * 60_000;
+
+/**
+ * Asks each provider in turn until one answers. A refusal is an answer, so it is not passed on.
+ * A provider that reports its quota is used up is skipped for 10 minutes.
+ */
+export function createChain(
+  providers: Provider[],
+  { now = Date.now }: { now?: () => number } = {},
+): Generate {
+  const pausedUntil = new Map<string, number>();
+
+  return async (request) => {
+    for (const { name, generate } of providers) {
+      if (now() < (pausedUntil.get(name) ?? 0)) continue;
+      try {
+        return await generate(request);
+      } catch (error) {
+        // A full quota will not clear in seconds: stop asking this provider for a while.
+        if (error instanceof AiError && error.status === 429) pausedUntil.set(name, now() + QUOTA_PAUSE_MS);
+        console.error(`${name} did not answer, so the next provider was tried:`, (error as Error).message);
+      }
+    }
+    throw new AiError("No AI provider answered");
+  };
+}

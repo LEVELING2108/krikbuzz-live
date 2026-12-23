@@ -1,0 +1,105 @@
+import { expect, test, vi } from "vitest";
+import { createCommentator, templateLine } from "../src/ai/commentary.js";
+import type { Generate } from "../src/ai/generate.js";
+import type { Ball } from "../src/matches/balls.js";
+
+const ball = (runs: number, extraType: Ball["extraType"] = "none", wicket = false) => ({
+  batter: "Aarav Mehta",
+  bowler: "Max Thornton",
+  runs,
+  extraType,
+  wicket,
+});
+
+test.each([
+  [ball(0), "Max Thornton to Aarav Mehta, no run."],
+  [ball(1), "Max Thornton to Aarav Mehta, a single."],
+  [ball(2), "Max Thornton to Aarav Mehta, 2 runs."],
+  [ball(3), "Max Thornton to Aarav Mehta, 3 runs."],
+  [ball(4), "Max Thornton to Aarav Mehta, FOUR!"],
+  [ball(6), "Max Thornton to Aarav Mehta, SIX!"],
+  [ball(0, "none", true), "OUT! Max Thornton gets Aarav Mehta."],
+  [ball(1, "wide"), "Wide from Max Thornton."],
+  [ball(5, "wide"), "Wide from Max Thornton, 5 runs added."],
+  [ball(1, "no-ball"), "No-ball from Max Thornton."],
+  [ball(5, "no-ball"), "No-ball from Max Thornton, and Aarav Mehta hits a FOUR off it!"],
+  [ball(1, "bye"), "Max Thornton to Aarav Mehta, 1 bye."],
+  [ball(2, "leg-bye"), "Max Thornton to Aarav Mehta, 2 leg-byes."],
+])("%o reads %j", (delivery, line) => {
+  expect(templateLine(delivery)).toBe(line);
+});
+
+/** A stand-in for Gemini that records what it was asked. */
+function fakeAi(reply: string | Error | "refused" | "hang") {
+  const calls: { instruction: string; input: string }[] = [];
+  const generate: Generate = async (request) => {
+    calls.push(request);
+    if (reply === "hang") return new Promise(() => {});
+    if (reply instanceof Error) throw reply;
+    if (reply === "refused") return { refused: true };
+    return { text: reply };
+  };
+  return { generate, calls };
+}
+
+const four = { ...ball(4), matchId: "demo", seq: 7, innings: 1, over: 3, ball: 2 };
+
+test("the AI line is used when it is a single line built from the facts", async () => {
+  const ai = fakeAi('  "Thornton strays onto the pads and Mehta clips it away for 4!"\n');
+  const commentate = createCommentator(ai.generate);
+  expect(await commentate(four)).toBe("Thornton strays onto the pads and Mehta clips it away for 4!");
+});
+
+test("the AI is given this ball's facts and nothing else", async () => {
+  const ai = fakeAi("Mehta drives for four.");
+  await createCommentator(ai.generate)(four);
+  expect(JSON.parse(ai.calls[0]!.input)).toEqual({
+    bowler: "Max Thornton",
+    batter: "Aarav Mehta",
+    runs: 4,
+    extra: "none",
+    wicket: false,
+  });
+  expect(ai.calls[0]!.instruction).toMatch(/only/i);
+});
+
+test.each([
+  ["a number that is not in the facts", "Mehta hits 4, his 3rd boundary today!"],
+  ["more than one line", "Four!\nWhat a shot."],
+  ["an empty reply", "   "],
+  ["a reply that is far too long", `Mehta ${"really ".repeat(40)}hits it`],
+])("the template is used when the AI line has %s", async (_label, reply) => {
+  expect(await createCommentator(fakeAi(reply).generate)(four)).toBe(templateLine(four));
+});
+
+test.each([
+  ["fails", new Error("down")],
+  ["refuses", "refused" as const],
+])("the template is used when the AI %s", async (_label, reply) => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await createCommentator(fakeAi(reply).generate)(four)).toBe(templateLine(four));
+  log.mockRestore();
+});
+
+test("a slow AI is given up on, and the template is used", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const commentate = createCommentator(fakeAi("hang").generate, { timeoutMs: 20 });
+  expect(await commentate(four)).toBe(templateLine(four));
+  log.mockRestore();
+});
+
+test("without an AI, every ball gets the template", async () => {
+  expect(await createCommentator(null)(four)).toBe(templateLine(four));
+});
+
+test("once the per-minute budget is spent, the template is used without asking the AI", async () => {
+  let now = 0;
+  const ai = fakeAi("Mehta drives.");
+  const commentate = createCommentator(ai.generate, { perMinute: 2, now: () => now });
+  await commentate(four);
+  await commentate(four);
+  expect(await commentate(four)).toBe(templateLine(four));
+  expect(ai.calls).toHaveLength(2);
+  now += 60_000;
+  expect(await commentate(four)).toBe("Mehta drives.");
+});

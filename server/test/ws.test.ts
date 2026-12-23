@@ -70,7 +70,9 @@ class Fan {
     const { port } = live.server.address() as AddressInfo;
     this.socket = new WebSocket(`ws://127.0.0.1:${port}/ws?${query}`, options);
     this.socket.on("message", (data) => {
-      this.balls.push(JSON.parse(data.toString()));
+      const message = JSON.parse(data.toString());
+      if (message.type !== "ball") return; // Commentary and other updates are not balls.
+      this.balls.push(message);
       this.receivedAt.push(performance.now());
     });
     this.socket.on("error", () => {});
@@ -114,7 +116,7 @@ test("50 fans each get every ball, in order, within a second", async () => {
   await Promise.all(crowd.map((fan) => fan.waitFor(5)));
 
   for (const fan of crowd) {
-    expect(fan.balls.every((ball) => ball.type === "ball")).toBe(true);
+    expect(fan.balls).toHaveLength(5);
     expect(fan.seqs).toEqual([1, 2, 3, 4, 5]);
     fan.receivedAt.forEach((at, i) => expect(at - bowledAt[i]!).toBeLessThan(1000));
   }

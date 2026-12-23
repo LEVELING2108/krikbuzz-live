@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { containsAbuse, createModerator, geminiModerator } from "../src/chat/moderation.js";
+import { createGemini, type GeminiOptions } from "../src/ai/gemini.js";
+import { aiModerator, containsAbuse, createModerator } from "../src/chat/moderation.js";
 
 test.each([
   "you are a fucking idiot",
@@ -34,6 +35,7 @@ function fakeGemini(answer: string | object, status = 200) {
 }
 
 const options = { apiKey: "test-key", model: "gemini-test" };
+const geminiModerator = (gemini: GeminiOptions) => aiModerator(createGemini(gemini));
 
 test("Gemini's ALLOW and BLOCK answers are followed", async () => {
   expect(await geminiModerator({ ...options, fetch: fakeGemini("ALLOW") })("nice six")).toBe("allow");

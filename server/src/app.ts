@@ -1,5 +1,7 @@
 import express, { type ErrorRequestHandler } from "express";
 import type { Pool } from "pg";
+import type { Generate } from "./ai/generate.js";
+import { askRoutes } from "./ask/routes.js";
 import { authRoutes } from "./auth/routes.js";
 import { createModerator, type Moderator } from "./chat/moderation.js";
 import { chatRoutes } from "./chat/routes.js";
@@ -12,6 +14,8 @@ export interface AppDeps {
   jwtSecret: string;
   simulator: Simulator;
   moderator: Moderator;
+  /** Answers "Ask the match" questions, or null when no AI is set up. */
+  ai: Generate | null;
   /** Sends a message to every fan watching a match. */
   publish: (matchId: string, message: { type: string; [field: string]: unknown }) => void;
 }
@@ -21,9 +25,10 @@ export function createApp({
   jwtSecret,
   simulator,
   moderator = createModerator(null),
+  ai = null,
   publish = () => {},
 }: Pick<AppDeps, "pool" | "jwtSecret" | "simulator"> & Partial<AppDeps>) {
-  const deps = { pool, jwtSecret, simulator, moderator, publish };
+  const deps = { pool, jwtSecret, simulator, moderator, ai, publish };
   const app = express();
 
   app.use(express.json());
@@ -36,6 +41,7 @@ export function createApp({
   app.use("/api/matches", matchRoutes(deps));
   app.use("/api/matches/:id/predictions", predictionRoutes(deps));
   app.use("/api/matches/:id/chat", chatRoutes(deps));
+  app.use("/api/matches/:id/ask", askRoutes(deps));
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found" });

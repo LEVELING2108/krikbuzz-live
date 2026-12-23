@@ -76,6 +76,21 @@ export async function listLatestInnings(pool: Pool, matchId: string): Promise<Ba
   return rows;
 }
 
+/**
+ * The balls of the match being played now: its first innings, and the second once it has started.
+ * The demo's innings keep counting up, and each match starts with an odd one.
+ */
+export async function listCurrentMatchBalls(pool: Pool, matchId: string): Promise<Ball[]> {
+  const { rows } = await pool.query<Ball>(
+    `SELECT ${COLUMNS} FROM balls
+     WHERE match_id = $1
+       AND innings >= (SELECT max(innings) - (max(innings) + 1) % 2 FROM balls WHERE match_id = $1)
+     ORDER BY seq`,
+    [matchId],
+  );
+  return rows;
+}
+
 /** Stores a ball. Fails if the match already has a ball with this seq. */
 export async function insertBall(
   pool: Pool,
@@ -90,4 +105,17 @@ export async function insertBall(
      ball.runs, ball.extraType, ball.wicket],
   );
   return rows[0]!;
+}
+
+export async function setCommentary(
+  pool: Pool,
+  matchId: string,
+  seq: number,
+  commentary: string,
+): Promise<void> {
+  await pool.query("UPDATE balls SET commentary = $3 WHERE match_id = $1 AND seq = $2", [
+    matchId,
+    seq,
+    commentary,
+  ]);
 }
