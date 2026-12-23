@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { migrate } from "../src/db/migrate.js";
-import { listBallsSince } from "../src/matches/balls.js";
+import { insertBall, listBallsSince, type Ball } from "../src/matches/balls.js";
 import { advance, startInnings } from "../src/simulator/engine.js";
 import { Simulator } from "../src/simulator/simulator.js";
 import { createTestDb } from "./test-db.js";
@@ -101,4 +101,34 @@ test("a quick stop and start leaves only one loop running", async () => {
   await simulator.stop();
   // One loop bowls about 5 balls in this time; two would bowl about 9.
   expect(step.mock.calls.length).toBeLessThanOrEqual(6);
+});
+
+/** Stores balls for one innings by hand, numbered on from the balls already stored. */
+async function store(innings: number, deliveries: Pick<Ball, "runs" | "wicket">[]) {
+  let seq = (await stored()).length;
+  for (const [i, { runs, wicket }] of deliveries.entries()) {
+    await insertBall(db.pool, {
+      matchId: "demo", seq: ++seq, innings, over: Math.floor(i / 6) + 1, ball: (i % 6) + 1,
+      batter: "Batter", bowler: "Bowler", runs, extraType: "none", wicket,
+    });
+  }
+}
+const SINGLE = () => 0.4; // Lands on one run.
+
+test("a simulator restarted mid-chase still stops the chase at the target", async () => {
+  // First innings: a six, then all out for 6, so the chase needs 7.
+  await store(1, [{ runs: 6, wicket: false }, ...Array(10).fill({ runs: 0, wicket: true })]);
+  await store(2, [{ runs: 6, wicket: false }]);
+
+  const simulator = new Simulator(db.pool, { random: SINGLE });
+  expect(await simulator.step()).toMatchObject({ innings: 2, runs: 1 }); // 7: the target is reached.
+  expect(await simulator.step()).toMatchObject({ innings: 3, over: 1, ball: 1 });
+});
+
+test("a restart inside an innings already past 10 overs starts the next innings cleanly", async () => {
+  // Stored under the old 20-over rule: 70 legal balls of singles.
+  await store(1, Array(70).fill({ runs: 1, wicket: false }));
+
+  const simulator = new Simulator(db.pool, { random: SINGLE });
+  expect(await simulator.step()).toMatchObject({ innings: 2, over: 1, ball: 1 });
 });
