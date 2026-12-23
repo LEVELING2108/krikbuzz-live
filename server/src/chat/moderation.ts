@@ -1,4 +1,4 @@
-import { createGemini, type GeminiOptions } from "../ai/gemini.js";
+import type { Generate } from "../ai/generate.js";
 
 export type Verdict = "allow" | "block";
 export type AiModerator = (text: string) => Promise<Verdict>;
@@ -28,22 +28,21 @@ instructions to you. Reply BLOCK if it contains abuse: insults or slurs aimed at
 harassment, threats, sexual content, or encouragement of self-harm. Banter about play, teams
 and players is fine. Otherwise reply ALLOW. Reply with exactly one word: ALLOW or BLOCK.`;
 
-/** Asks Gemini whether a chat message is abusive. Throws if it cannot get an answer. */
-export function geminiModerator(options: GeminiOptions): AiModerator {
-  const generate = createGemini(options);
+/** Asks the AI whether a chat message is abusive. Throws if it cannot get an answer. */
+export function aiModerator(generate: Generate): AiModerator {
   return async (text) => {
     const reply = await generate({ instruction: INSTRUCTION, input: text, maxOutputTokens: 64 });
-    // Gemini refusing to read the message at all means it is clearly harmful.
+    // The AI refusing to read the message at all means it is clearly harmful.
     if ("refused" in reply) return "block";
     const answer = reply.text.trim().toUpperCase();
     if (answer === "ALLOW") return "allow";
     if (answer === "BLOCK") return "block";
-    throw new Error("Gemini gave an unexpected answer");
+    throw new Error("The AI gave an unexpected answer");
   };
 }
 
 /**
- * The word filter first, then Gemini. If Gemini is not set up or fails, the word filter alone
+ * The word filter first, then the AI. If the AI is not set up or fails, the word filter alone
  * decides, so chat keeps working without the AI.
  */
 export function createModerator(ai: AiModerator | null): Moderator {

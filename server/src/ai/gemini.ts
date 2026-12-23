@@ -1,19 +1,4 @@
-export class GeminiError extends Error {
-  constructor(
-    message: string,
-    readonly status?: number,
-  ) {
-    super(message);
-  }
-}
-
-/** Gemini's reply, or `refused` when it would not read the input for safety reasons. */
-export type Generated = { text: string } | { refused: true };
-export type Generate = (request: {
-  instruction: string;
-  input: string;
-  maxOutputTokens: number;
-}) => Promise<Generated>;
+import { AiError, type Generate } from "./generate.js";
 
 export interface GeminiOptions {
   apiKey: string;
@@ -22,7 +7,7 @@ export interface GeminiOptions {
   timeoutMs?: number;
 }
 
-/** One call to Gemini's generateContent. Throws a GeminiError if no answer comes back. */
+/** One call to Gemini's generateContent. Throws an AiError if no answer comes back. */
 export function createGemini({
   apiKey,
   model,
@@ -46,15 +31,15 @@ export function createGemini({
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
-      throw new GeminiError(`Gemini could not be reached: ${(error as Error).message}`);
+      throw new AiError(`Gemini could not be reached: ${(error as Error).message}`);
     }
-    if (!res.ok) throw new GeminiError(`Gemini answered HTTP ${res.status}`, res.status);
+    if (!res.ok) throw new AiError(`Gemini answered HTTP ${res.status}`, res.status);
 
     const body = await res.json();
     const candidate = body.candidates?.[0];
     if (body.promptFeedback?.blockReason || candidate?.finishReason === "SAFETY") return { refused: true };
     const text = candidate?.content?.parts?.[0]?.text;
-    if (typeof text !== "string") throw new GeminiError("Gemini sent no text");
+    if (typeof text !== "string") throw new AiError("Gemini sent no text");
     return { text };
   };
 }

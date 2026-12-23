@@ -1,0 +1,70 @@
+import { expect, test, vi } from "vitest";
+import { AiError } from "../src/ai/generate.js";
+import { createOpenAiCompatible } from "../src/ai/openai-compatible.js";
+
+const request = { instruction: "Reply ALLOW or BLOCK", input: "nice six", maxOutputTokens: 64 };
+const options = {
+  name: "Groq",
+  baseUrl: "https://api.groq.com/openai/v1",
+  apiKey: "test-key",
+  model: "llama-test",
+};
+
+/** A stand-in for fetch that answers like a chat completions endpoint. */
+function fakeApi(answer: object, status = 200) {
+  return vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+    new Response(JSON.stringify(answer), { status }),
+  );
+}
+const reply = (message: object, finish_reason = "stop") => ({ choices: [{ message, finish_reason }] });
+
+test("the request goes to chat completions with the key in a header", async () => {
+  const fetch = fakeApi(reply({ role: "assistant", content: "ALLOW" }));
+  expect(await createOpenAiCompatible({ ...options, fetch })(request)).toEqual({ text: "ALLOW" });
+
+  const [url, init] = fetch.mock.calls[0]!;
+  expect(String(url)).toBe("https://api.groq.com/openai/v1/chat/completions");
+  expect(new Headers(init!.headers).get("authorization")).toBe("Bearer test-key");
+  expect(JSON.parse(String(init!.body))).toEqual({
+    model: "llama-test",
+    messages: [
+      { role: "system", content: "Reply ALLOW or BLOCK" },
+      { role: "user", content: "nice six" },
+    ],
+    max_completion_tokens: 64,
+  });
+});
+
+test.each([
+  ["a content filter", reply({ role: "assistant", content: null }, "content_filter")],
+  ["a refusal message", reply({ role: "assistant", content: null, refusal: "I can't help with that." })],
+])("%s counts as a refusal", async (_label, answer) => {
+  const fetch = fakeApi(answer);
+  expect(await createOpenAiCompatible({ ...options, fetch })(request)).toEqual({ refused: true });
+});
+
+test("an HTTP error keeps its status, so the chain can tell a full quota apart", async () => {
+  const fetch = fakeApi({ error: { message: "rate limited" } }, 429);
+  const failure = createOpenAiCompatible({ ...options, fetch })(request);
+  await expect(failure).rejects.toThrow(AiError);
+  await expect(failure).rejects.toMatchObject({ status: 429 });
+});
+
+test.each([
+  ["no text", fakeApi(reply({ role: "assistant", content: null }))],
+  ["no choices", fakeApi({ choices: [] })],
+  ["a network failure", vi.fn(async () => Promise.reject(new Error("offline")))],
+])("%s is reported as a failure", async (_label, fetch) => {
+  await expect(createOpenAiCompatible({ ...options, fetch })(request)).rejects.toThrow(AiError);
+});
+
+test("a slow reply is abandoned after the timeout", async () => {
+  const slow = vi.fn(
+    (_url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) =>
+        init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)),
+      ),
+  );
+  const generate = createOpenAiCompatible({ ...options, fetch: slow, timeoutMs: 20 });
+  await expect(generate(request)).rejects.toThrow(AiError);
+});

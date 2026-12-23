@@ -1,0 +1,55 @@
+import { AiError, type Generate } from "./generate.js";
+
+export interface OpenAiCompatibleOptions {
+  /** Used in error messages, such as "Groq". */
+  name: string;
+  /** The API's base URL, without the trailing /chat/completions. */
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  fetch?: typeof globalThis.fetch;
+  timeoutMs?: number;
+}
+
+/**
+ * One call to a chat completions endpoint in OpenAI's format, as Groq and OpenRouter offer.
+ * Throws an AiError if no answer comes back.
+ */
+export function createOpenAiCompatible({
+  name,
+  baseUrl,
+  apiKey,
+  model,
+  fetch = globalThis.fetch,
+  timeoutMs = 3000,
+}: OpenAiCompatibleOptions): Generate {
+  const url = `${baseUrl}/chat/completions`;
+
+  return async ({ instruction, input, maxOutputTokens }) => {
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: instruction },
+            { role: "user", content: input },
+          ],
+          max_completion_tokens: maxOutputTokens,
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      throw new AiError(`${name} could not be reached: ${(error as Error).message}`);
+    }
+    if (!res.ok) throw new AiError(`${name} answered HTTP ${res.status}`, res.status);
+
+    const choice = (await res.json()).choices?.[0];
+    if (choice?.finish_reason === "content_filter" || choice?.message?.refusal) return { refused: true };
+    const text = choice?.message?.content;
+    if (typeof text !== "string" || !text) throw new AiError(`${name} sent no text`);
+    return { text };
+  };
+}

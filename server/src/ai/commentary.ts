@@ -1,6 +1,6 @@
 import { RateLimiter } from "../chat/rate-limit.js";
 import type { Ball } from "../matches/balls.js";
-import { GeminiError, type Generate } from "./gemini.js";
+import type { Generate } from "./generate.js";
 
 type BallFacts = Pick<Ball, "batter" | "bowler" | "runs" | "extraType" | "wicket">;
 
@@ -35,7 +35,6 @@ bowler, the batter, the runs it added, any extra and whether it was a wicket. Do
 score, totals, overs, records or anything else that is not in the facts. Plain text only.`;
 
 const MAX_LENGTH = 200;
-const QUOTA_PAUSE_MS = 10 * 60_000;
 
 interface Options {
   /** How many balls a minute may use the AI; the rest get the template. */
@@ -53,11 +52,10 @@ export function createCommentator(
   { perMinute = 4, timeoutMs = 4000, now = Date.now }: Options = {},
 ): (ball: BallFacts) => Promise<string> {
   const budget = new RateLimiter(perMinute, 60_000, now);
-  let pausedUntil = 0;
 
   return async (ball) => {
     const fallback = templateLine(ball);
-    if (!ai || now() < pausedUntil || !budget.take(0).allowed) return fallback;
+    if (!ai || !budget.take(0).allowed) return fallback;
 
     const facts = {
       bowler: ball.bowler,
@@ -74,8 +72,6 @@ export function createCommentator(
       if ("refused" in reply) return fallback;
       return checkedLine(reply.text, facts.runs) ?? fallback;
     } catch (error) {
-      // A full quota will not clear in seconds: stop asking for a while.
-      if (error instanceof GeminiError && error.status === 429) pausedUntil = now() + QUOTA_PAUSE_MS;
       console.error("AI commentary failed, so the template was used:", (error as Error).message);
       return fallback;
     }

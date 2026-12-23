@@ -1,6 +1,8 @@
+import { createChain, type Provider } from "./ai/chain.js";
 import { createCommentator } from "./ai/commentary.js";
 import { createGemini } from "./ai/gemini.js";
-import { createModerator, geminiModerator } from "./chat/moderation.js";
+import { createOpenAiCompatible } from "./ai/openai-compatible.js";
+import { aiModerator, createModerator } from "./chat/moderation.js";
 import { createPool } from "./db/pool.js";
 import { createLiveServer } from "./server.js";
 
@@ -8,12 +10,39 @@ const port = Number(process.env.PORT) || 3000;
 const jwtSecret = process.env.JWT_SECRET ?? "";
 if (jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
 
-// Without a key, chat uses the word filter alone and commentary uses the template.
-const apiKey = process.env.GEMINI_API_KEY;
-const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const moderator = createModerator(apiKey ? geminiModerator({ apiKey, model }) : null);
-const commentate = createCommentator(apiKey ? createGemini({ apiKey, model, timeoutMs: 4000 }) : null);
-if (!apiKey) console.warn("GEMINI_API_KEY is not set: AI features use their fallbacks");
+// Providers are tried in this order. One without a key is left out. With no keys at all, chat
+// uses the word filter alone and commentary uses the template.
+const env = process.env;
+const providers: Provider[] = [];
+if (env.GEMINI_API_KEY) {
+  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  providers.push({ name: "Gemini", generate: createGemini({ apiKey: env.GEMINI_API_KEY, model }) });
+}
+if (env.GROQ_API_KEY) {
+  const generate = createOpenAiCompatible({
+    name: "Groq",
+    baseUrl: "https://api.groq.com/openai/v1",
+    apiKey: env.GROQ_API_KEY,
+    model: env.GROQ_MODEL || "llama-3.1-8b-instant",
+  });
+  providers.push({ name: "Groq", generate });
+}
+if (env.OPENROUTER_API_KEY) {
+  const generate = createOpenAiCompatible({
+    name: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    apiKey: env.OPENROUTER_API_KEY,
+    model: env.OPENROUTER_MODEL || "google/gemma-4-26b-a4b-it:free",
+  });
+  providers.push({ name: "OpenRouter", generate });
+}
+
+const ai = providers.length > 0 ? createChain(providers) : null;
+const moderator = createModerator(ai ? aiModerator(ai) : null);
+// Each provider gives up after 3 seconds, so this leaves time for all three.
+const commentate = createCommentator(ai, { timeoutMs: 10_000 });
+if (ai) console.log(`AI providers, in order: ${providers.map((p) => p.name).join(", ")}`);
+else console.warn("No AI key is set: AI features use their fallbacks");
 
 const { server, hub, simulator } = createLiveServer({
   pool: createPool(),

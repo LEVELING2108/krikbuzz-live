@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { createCommentator, templateLine } from "../src/ai/commentary.js";
-import { GeminiError, type Generate } from "../src/ai/gemini.js";
+import type { Generate } from "../src/ai/generate.js";
 import type { Ball } from "../src/matches/balls.js";
 
 const ball = (runs: number, extraType: Ball["extraType"] = "none", wicket = false) => ({
@@ -102,19 +102,4 @@ test("once the per-minute budget is spent, the template is used without asking t
   expect(ai.calls).toHaveLength(2);
   now += 60_000;
   expect(await commentate(four)).toBe("Mehta drives.");
-});
-
-test("after Gemini reports its quota is used up, the AI is left alone for 10 minutes", async () => {
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  let now = 0;
-  const ai = fakeAi(new GeminiError("quota", 429));
-  const commentate = createCommentator(ai.generate, { now: () => now });
-  await commentate(four);
-  now += 9 * 60_000;
-  await commentate(four);
-  expect(ai.calls).toHaveLength(1);
-  now += 60_000;
-  await commentate(four);
-  expect(ai.calls).toHaveLength(2);
-  log.mockRestore();
 });
