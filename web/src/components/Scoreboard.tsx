@@ -1,9 +1,18 @@
+import type { LiveState } from "../live";
 import type { MatchView } from "../match";
 import { BallBadge } from "./BallBadge";
 
 /** The navy scoreboard. Once the feed scrolls it folds to one line, so the balls get the room. */
-export function Scoreboard({ view, compact }: { view: MatchView; compact: boolean }) {
-  const live = <span role="status" className="board-live"><span className="board-live-dot" aria-hidden="true" />Live</span>;
+export function Scoreboard({ view, compact, live: state = "live" }: { view: MatchView; compact: boolean; live?: LiveState }) {
+  const live = state === "reconnecting" ? (
+    <span role="status" className="board-live board-reconnecting">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"
+        strokeLinecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4" /></svg>
+      Reconnecting…
+    </span>
+  ) : (
+    <span role="status" className="board-live"><span className="board-live-dot" aria-hidden="true" />Live</span>
+  );
 
   if (compact) {
     return (

@@ -1,12 +1,14 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AuthProvider } from "../src/auth";
 import { MatchScreen } from "../src/screens/MatchScreen";
-import { balls } from "./balls";
+import { ball, balls } from "./balls";
 import { fakeApi, user } from "./fake-api";
+import { FakeSocket, fakeSockets } from "./fake-socket";
 
+beforeEach(() => fakeSockets());
 afterEach(() => localStorage.clear());
 
 function open(path = "/match/demo") {
@@ -142,4 +144,86 @@ test("a fan's name stays in the header", async () => {
   fakeApi(list, { status: 200, body: { balls: played } });
   open();
   expect(await screen.findByText("Priya Sharma")).toBeInTheDocument();
+});
+
+/** Opens the screen with the seven balls above, and the live connection accepted. */
+async function watching() {
+  fakeApi(list, { status: 200, body: { balls: played } });
+  const ui = open();
+  await screen.findByRole("region", { name: "Scoreboard" });
+  act(() => FakeSocket.last.open());
+  return ui;
+}
+
+const next = (runs: number) => ({ type: "ball", ...ball(1, 2, 2, runs, "none", false, null) });
+
+test("once loaded it follows the match from the last ball shown", async () => {
+  await watching();
+  const url = new URL(FakeSocket.last.url);
+  expect(url.searchParams.get("matchId")).toBe("demo");
+  expect(url.searchParams.get("since")).toBe(String(played[6]!.seq));
+});
+
+test("a ball that arrives goes on top of the feed and into the score", async () => {
+  await watching();
+  const four = next(4);
+  act(() => FakeSocket.last.receive(four));
+
+  const board = screen.getByRole("region", { name: "Scoreboard" });
+  expect(board).toHaveTextContent("18/1");
+  expect(board).toHaveTextContent("1.2 / 10 ov");
+  const rows = within(screen.getByRole("list", { name: "Ball by ball, newest first" })).getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("1.2");
+  expect(within(rows[0]!).getByRole("img", { name: "Four" })).toBeInTheDocument();
+
+  // The same ball again, as after a reconnect, shows once.
+  act(() => FakeSocket.last.receive(four));
+  expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("18/1");
+});
+
+test("a commentary line replaces the one still coming", async () => {
+  await watching();
+  act(() => FakeSocket.last.receive({ type: "commentary", matchId: "demo", ballSeq: played[6]!.seq, commentary: "Nudged away for one." }));
+  const rows = within(screen.getByRole("list", { name: "Ball by ball, newest first" })).getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("Nudged away for one.");
+  expect(screen.queryByText("Commentary coming…")).not.toBeInTheDocument();
+});
+
+test("when the connection drops the scoreboard says it is reconnecting, then live again", async () => {
+  await watching();
+  const board = screen.getByRole("region", { name: "Scoreboard" });
+  expect(within(board).getByRole("status")).toHaveTextContent("Live");
+
+  act(() => FakeSocket.last.drop());
+  expect(within(board).getByRole("status")).toHaveTextContent("Reconnecting…");
+
+  await act(() => new Promise((resolve) => setTimeout(resolve, 1050)));
+  act(() => FakeSocket.last.open());
+  expect(within(board).getByRole("status")).toHaveTextContent("Live");
+});
+
+test("scrolled down, new balls wait behind a button that goes back to the top", async () => {
+  const ui = await watching();
+  const feed = screen.getByRole("main");
+  Object.defineProperty(feed, "scrollTop", { value: 300, writable: true });
+  fireEvent.scroll(feed);
+
+  act(() => FakeSocket.last.receive(next(1)));
+  await ui.click(screen.getByRole("button", { name: "New balls ↑" }));
+  expect(feed.scrollTop).toBe(0);
+  expect(screen.queryByRole("button", { name: "New balls ↑" })).not.toBeInTheDocument();
+});
+
+test("at the top, new balls just appear", async () => {
+  await watching();
+  act(() => FakeSocket.last.receive(next(1)));
+  expect(screen.queryByRole("button", { name: "New balls ↑" })).not.toBeInTheDocument();
+});
+
+test("leaving the match closes the connection", async () => {
+  await watching();
+  const socket = FakeSocket.last;
+  expect(socket.closed).toBe(false);
+  cleanup(); // Unmounts the screen, as leaving it does.
+  expect(socket.closed).toBe(true);
 });
