@@ -1,7 +1,7 @@
 import { Router, type Response } from "express";
 import type { AppDeps } from "../app.js";
 import { requireAuth, requireRole } from "../auth/middleware.js";
-import { listBallsSince, listLatestInnings, parseSince, SINCE_ERROR } from "./balls.js";
+import { listBallsSince, listLatestInnings, parseSince, recentSince, SINCE_ERROR } from "./balls.js";
 import { findMatch, listMatches } from "./matches.js";
 import { scoreboard } from "./scoreboard.js";
 import { leaderboard } from "../predictions/scoring.js";
@@ -44,8 +44,12 @@ export function matchRoutes({ pool, jwtSecret, simulator }: AppDeps): Router {
   router.get("/", async (_req, res) => {
     const matches = await Promise.all(
       (await listMatches(pool)).map(async (match) => {
-        const balls = await listLatestInnings(pool, match.id);
-        return { ...match, score: { innings: balls[0]?.innings ?? 1, ...scoreboard(balls) } };
+        const [balls, since] = await Promise.all([listLatestInnings(pool, match.id), recentSince(pool, match.id)]);
+        return {
+          ...match,
+          score: { innings: balls[0]?.innings ?? 1, ...scoreboard(balls) },
+          recentSince: since,
+        };
       }),
     );
     res.json({ matches });

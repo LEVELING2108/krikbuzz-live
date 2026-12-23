@@ -43,6 +43,7 @@ test("GET /api/matches lists the matches, demo included", async () => {
     teamB: "Australia",
     status: "live",
     score: expect.any(Object),
+    recentSince: expect.any(Number),
   });
 });
 
@@ -136,4 +137,30 @@ test("a long history is sent in chunks, with every ball in order and nothing cha
   expect(res.body.balls).toEqual(expected);
 
   expect(await seqs("long/balls?since=1200")).toEqual(Array.from({ length: 1300 }, (_, i) => i + 1201));
+});
+
+test("recentSince is the since that gets the previous match and the current one", async () => {
+  await db.pool.query("INSERT INTO matches (id, team_a, team_b, status) VALUES ('recent', 'A', 'B', 'live')");
+  const recentSince = async () =>
+    (await request(app).get("/api/matches")).body.matches.find((m: { id: string }) => m.id === "recent").recentSince;
+  const bowl = (seq: number, innings: number) =>
+    db.pool.query(
+      `INSERT INTO balls (match_id, seq, innings, over, ball, batter, bowler, runs, extra_type)
+       VALUES ('recent', $1, $2, 1, 1, 'Batter', 'Bowler', 1, 'none')`,
+      [seq, innings],
+    );
+
+  expect(await recentSince()).toBe(0); // No balls yet.
+  await bowl(1, 1);
+  await bowl(2, 1);
+  await bowl(3, 2);
+  expect(await recentSince()).toBe(0); // The first match: there is no previous one.
+  await bowl(4, 2);
+  await bowl(5, 3); // The second match starts at seq 5.
+  await bowl(6, 3);
+  await bowl(7, 4);
+  expect(await recentSince()).toBe(0); // Matches one and two.
+  await bowl(8, 5); // The third match: the previous one started at seq 5.
+  expect(await recentSince()).toBe(4);
+  expect(await seqs("recent/balls?since=4")).toEqual([5, 6, 7, 8]);
 });

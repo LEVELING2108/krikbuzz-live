@@ -91,6 +91,21 @@ export async function listCurrentMatchBalls(pool: Pool, matchId: string): Promis
   return rows;
 }
 
+/**
+ * The since that fetches the previous match and the current one, so a screen can show the last
+ * result without downloading the whole history. 0 when there is no earlier match.
+ */
+export async function recentSince(pool: Pool, matchId: string): Promise<number> {
+  // Each match starts with an odd innings; the previous match started two innings before.
+  const { rows } = await pool.query<{ since: number }>(
+    `SELECT coalesce(min(seq) - 1, 0)::int AS since FROM balls
+     WHERE match_id = $1
+       AND innings >= (SELECT max(innings) - (max(innings) + 1) % 2 - 2 FROM balls WHERE match_id = $1)`,
+    [matchId],
+  );
+  return rows[0]!.since;
+}
+
 /** Stores a ball. Fails if the match already has a ball with this seq. */
 export async function insertBall(
   pool: Pool,
