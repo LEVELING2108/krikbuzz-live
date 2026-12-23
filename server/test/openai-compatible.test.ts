@@ -89,3 +89,11 @@ test("the provider's own error message is kept, cut to 200 characters", async ()
   await expect(failure).rejects.toThrow("Groq answered HTTP 404: The model `old-model` does not exist.");
   await expect(failure).rejects.toSatisfy((error: Error) => error.message.length < 260);
 });
+
+test("a provider that names the output limit max_tokens gets it under that name", async () => {
+  const fetch = fakeApi(reply({ role: "assistant", content: "ALLOW" }));
+  await createOpenAiCompatible({ ...options, fetch, outputLimitField: "max_tokens" })(request);
+  const body = JSON.parse(String(fetch.mock.calls[0]![1]!.body));
+  expect(body.max_tokens).toBe(64);
+  expect(body).not.toHaveProperty("max_completion_tokens");
+});
