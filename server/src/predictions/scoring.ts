@@ -8,12 +8,12 @@ export function bucketFor(runs: number): Bucket {
   return "11+";
 }
 
-/** 10 for the right bucket, 3 for the bucket one step higher, otherwise 0. */
+/** 10 for the right bucket, 3 for a neighbouring bucket on either side, otherwise 0. */
 export function pointsFor(bucket: Bucket, runs: number): number {
   const actual = BUCKETS.indexOf(bucketFor(runs));
   const guessed = BUCKETS.indexOf(bucket);
   if (guessed === actual) return 10;
-  if (guessed === actual + 1) return 3;
+  if (Math.abs(guessed - actual) === 1) return 3;
   return 0;
 }
 
