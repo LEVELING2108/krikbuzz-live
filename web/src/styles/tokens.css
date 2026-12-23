@@ -1,0 +1,60 @@
+/* Krikbuzz Live design tokens, from the design handoff. Imported once, in main.tsx. */
+/* The fonts are loaded in index.html, which is quicker than an @import here. */
+
+:root {
+  /* Colours */
+  --ink: #0F172A;          /* scoreboard, main text */
+  --pitch: #0B6E45;        /* primary, active tab, links, six */
+  --pitch-dark: #064E3B;
+  --pitch-tint: #ECFDF5;
+  --wicket: #B42318;       /* W badge, errors, stop */
+  --wicket-tint: #FEF3F2;
+  --four: #1D4ED8;         /* four ring, focus outline */
+  --muted: #475569;
+  --text-2: #334155;
+  --surface: #F8FAFC;
+  --card: #FFFFFF;
+  --line: #E2E8F0;
+  --line-strong: #CBD5E1;
+  --control-line: #94A3B8;
+  --extra-bg: #FEF3C7;     /* Wd, Nb, B, Lb */
+  --extra-text: #78350F;
+  --live-green: #4ADE80;   /* live dot and timers on navy */
+
+  /* Type */
+  --font-display: 'Space Grotesk', system-ui, sans-serif;  /* headings and all numbers */
+  --font-text: 'Inter', system-ui, sans-serif;
+
+  /* Spacing */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
+
+  /* Radius */
+  --r-control: 12px;
+  --r-card: 16px;
+  --r-pill: 999px;
+
+  /* Sizes */
+  --tap: 44px;
+  --header-h: 56px;
+  --tabbar-h: 64px;
+  --scoreboard-compact-h: 48px;
+  --app-max-w: 480px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
+  --t-fast: .2s;
+  --t-med: .32s;
+}
+
+html, body { margin: 0; background: var(--line); }
+body { font-family: var(--font-text); color: var(--ink); }
+#root { max-width: var(--app-max-w); min-height: 100dvh; margin: 0 auto; background: var(--surface); }
+
+.num { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 3px solid var(--four); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
