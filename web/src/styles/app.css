@@ -81,3 +81,64 @@ a { color: var(--pitch); font-weight: 600; }
   animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+.small { font-size: 13px; line-height: 18px; }
+
+/* Status pills */
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 700;
+}
+.pill-live { background: #FEE4E2; color: #912018; }
+.pill-upcoming { background: #DBEAFE; color: #1E40AF; }
+.pill-completed { background: var(--line); color: var(--text-2); }
+.pill-dot { width: 8px; height: 8px; border-radius: 4px; background: #D92D20; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* Cards */
+.match-list { display: flex; flex-direction: column; gap: var(--s3); padding-top: 20px; }
+.match-list h1 { font-size: 24px; line-height: 30px; margin: 0 0 var(--s1); }
+.match-list .muted { margin: var(--s1) 0 0; }
+.cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
+.card { background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-card); }
+.match-card {
+  display: flex; align-items: center; gap: var(--s3); padding: var(--s4);
+  color: var(--ink); text-decoration: none; font-weight: 400;
+  transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out);
+}
+.match-card:hover { box-shadow: 0 2px 8px rgb(15 23 42 / .08); }
+.match-card:active { transform: scale(.99); }
+.match-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.match-card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.match-card-teams { font: 700 18px/24px var(--font-display); }
+.match-card-score { font-size: 14px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.match-card-rate { font-weight: 500; color: var(--text-2); }
+
+/* Loading, empty and error states */
+.skeleton-card {
+  box-sizing: border-box; min-height: 86px; padding: var(--s4); border-color: var(--line);
+  display: flex; flex-direction: column; justify-content: center; gap: var(--s3);
+}
+.skeleton-row { display: flex; justify-content: space-between; }
+.shim {
+  display: block; border-radius: 6px;
+  background: linear-gradient(90deg, #E2E8F0 0%, #F1F5F9 50%, #E2E8F0 100%);
+  background-size: 200% 100%; animation: shim 1.4s linear infinite;
+}
+@keyframes shim { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.empty-state {
+  padding: var(--s5) var(--s4); text-align: center; font-weight: 600;
+  border: 1.5px dashed var(--line-strong); border-radius: var(--r-card); background: var(--card);
+}
+.empty-state p { margin: 0; }
+.error-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); }
+.error-state-message {
+  margin: 0; align-self: stretch; padding: var(--s3) var(--s4);
+  background: var(--wicket-tint); border: 1px solid #FECDCA; border-radius: var(--r-control);
+  color: var(--wicket); font-weight: 600;
+}
+.button-secondary {
+  min-height: var(--tap); padding: 0 var(--s4); border: 1.5px solid var(--pitch); border-radius: var(--r-control);
+  background: var(--card); color: var(--pitch); font: inherit; font-weight: 700; cursor: pointer;
+}
