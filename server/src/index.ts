@@ -48,6 +48,7 @@ const { server, hub, simulator } = createLiveServer({
   pool: createPool(),
   jwtSecret,
   moderator,
+  ai,
   commentate,
 });
 

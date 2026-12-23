@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { Pool } from "pg";
 import { createCommentator } from "./ai/commentary.js";
+import type { Generate } from "./ai/generate.js";
 import { createApp } from "./app.js";
 import type { Moderator } from "./chat/moderation.js";
 import { Hub, type HubOptions } from "./live/hub.js";
@@ -12,6 +13,8 @@ interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "ran
   pool: Pool;
   jwtSecret: string;
   moderator?: Moderator;
+  /** Answers "Ask the match" questions. */
+  ai?: Generate | null;
   /** Writes the commentary line for a ball. Must not throw. */
   commentate?: (ball: Ball) => Promise<string>;
 }
@@ -24,6 +27,7 @@ export function createLiveServer({
   random,
   heartbeatMs,
   moderator,
+  ai = null,
   commentate = createCommentator(null),
 }: Options) {
   const simulator = new Simulator(pool, {
@@ -42,6 +46,7 @@ export function createLiveServer({
       jwtSecret,
       simulator,
       moderator,
+      ai,
       publish: (matchId, message) => hub.broadcast(matchId, message),
     }),
   );

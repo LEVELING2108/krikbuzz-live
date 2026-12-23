@@ -1,0 +1,145 @@
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { CANNOT_ANSWER } from "../src/ask/routes.js";
+import { createApp } from "../src/app.js";
+import type { Generate, Generated } from "../src/ai/generate.js";
+import { createToken } from "../src/auth/tokens.js";
+import { migrate } from "../src/db/migrate.js";
+import { Simulator } from "../src/simulator/simulator.js";
+import { createTestDb } from "./test-db.js";
+
+const jwtSecret = "test-only-value-that-is-long-enough";
+
+let db: Awaited<ReturnType<typeof createTestDb>>;
+let asha: string;
+let users = 0;
+
+beforeAll(async () => {
+  db = await createTestDb();
+  await migrate(db.pool);
+  asha = await newFan();
+});
+
+afterAll(() => db?.close());
+
+beforeEach(() => db.pool.query("DELETE FROM balls"));
+
+/** A fan with their own rate limit, so tests do not use up each other's questions. */
+async function newFan() {
+  users += 1;
+  const { rows } = await db.pool.query(
+    "INSERT INTO users (email, password_hash, name, role) VALUES ($1, 'x', 'Fan', 'fan') RETURNING id",
+    [`fan${users}@example.com`],
+  );
+  return createToken(rows[0].id, jwtSecret);
+}
+
+/** A stand-in AI that gives one reply, or throws it. */
+function fakeAi(reply: Generated | Error) {
+  return vi.fn<Generate>(async () => {
+    if (reply instanceof Error) throw reply;
+    return reply;
+  });
+}
+
+function ask(ai: Generate | null, body: object, { token = asha as string | null, matchId = "demo" } = {}) {
+  const app = createApp({ pool: db.pool, jwtSecret, simulator: new Simulator(db.pool), ai });
+  const req = request(app).post(`/api/matches/${matchId}/ask`);
+  return (token ? req.set("Authorization", `Bearer ${token}`) : req).send(body);
+}
+
+/** India's innings: Rohan 4 and 6, Karan out for 0. 10 runs for 1 wicket off 3 balls. */
+async function bowlSomeBalls(innings = 1) {
+  await db.pool.query(
+    `INSERT INTO balls (match_id, seq, innings, over, ball, batter, bowler, runs, extra_type, wicket)
+     VALUES ('demo', $1, $4, 1, 1, 'Rohan', 'Mitch', 4, 'none', false),
+            ('demo', $2, $4, 1, 2, 'Rohan', 'Mitch', 6, 'none', false),
+            ('demo', $3, $4, 1, 3, 'Karan', 'Mitch', 0, 'none', true)`,
+    [innings * 10 + 1, innings * 10 + 2, innings * 10 + 3, innings],
+  );
+}
+
+test("the AI answers from the facts, which go with the question as data", async () => {
+  await bowlSomeBalls();
+  const ai = fakeAi({ text: "Rohan is the top scorer with 10 runs." });
+  const res = await ask(ai, { question: "  Who is the top scorer?  " });
+
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ answer: "Rohan is the top scorer with 10 runs." });
+  const { instruction, input } = ai.mock.calls[0]![0];
+  expect(instruction).toContain("UNKNOWN");
+  const sent = JSON.parse(input);
+  expect(sent.question).toBe("Who is the top scorer?");
+  expect(sent.facts.innings[0]).toMatchObject({ battingTeam: "India", runs: 10, wickets: 1 });
+});
+
+test("only the current match is used: earlier loops of the demo are left out", async () => {
+  await bowlSomeBalls(1);
+  await bowlSomeBalls(2);
+  await bowlSomeBalls(3);
+  const ai = fakeAi({ text: "India have 10." });
+  await ask(ai, { question: "What's the score?" });
+  const sent = JSON.parse(ai.mock.calls[0]![0].input);
+  expect(sent.facts.innings).toHaveLength(1);
+  expect(sent.facts.innings[0].battingTeam).toBe("India");
+});
+
+test.each([
+  ["a number that is not in the facts", { text: "Rohan has scored 47 runs." }],
+  ["UNKNOWN, when the facts do not say", { text: "UNKNOWN" }],
+  ["a refusal", { refused: true as const }],
+  ["an empty reply", { text: "  " }],
+])("%s gets the fixed reply instead", async (_label, reply) => {
+  await bowlSomeBalls();
+  const res = await ask(fakeAi(reply), { question: "Who will win?" }, { token: await newFan() });
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ answer: CANNOT_ANSWER });
+});
+
+test("before the first ball there is nothing to ask the AI about", async () => {
+  const ai = fakeAi({ text: "unused" });
+  const res = await ask(ai, { question: "What's the score?" });
+  expect(res.status).toBe(200);
+  expect(res.body.answer).toMatch(/no balls/i);
+  expect(ai).not.toHaveBeenCalled();
+});
+
+test("when no AI answers, or none is set up, the fan is told to try later", async () => {
+  await bowlSomeBalls();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect((await ask(fakeAi(new Error("all down")), { question: "Score?" })).status).toBe(503);
+  expect((await ask(null, { question: "Score?" })).status).toBe(503);
+  log.mockRestore();
+});
+
+test.each([
+  [{}],
+  [{ question: "   " }],
+  [{ question: 42 }],
+  [{ question: "x".repeat(201) }],
+])("%o is rejected with 400", async (body) => {
+  expect((await ask(fakeAi({ text: "unused" }), body)).status).toBe(400);
+});
+
+test("asking needs a login, and a match that exists", async () => {
+  expect((await ask(fakeAi({ text: "x" }), { question: "Score?" }, { token: null })).status).toBe(401);
+  const res = await ask(fakeAi({ text: "x" }), { question: "Score?" }, { matchId: "nope" });
+  expect(res.status).toBe(404);
+});
+
+test("a fan can ask 5 questions a minute; the 6th gets 429", async () => {
+  await bowlSomeBalls();
+  const token = await newFan();
+  const app = createApp({
+    pool: db.pool,
+    jwtSecret,
+    simulator: new Simulator(db.pool),
+    ai: fakeAi({ text: "India have 10." }),
+  });
+  const send = () =>
+    request(app).post("/api/matches/demo/ask").set("Authorization", `Bearer ${token}`).send({ question: "Score?" });
+  for (let i = 0; i < 5; i += 1) expect((await send()).status).toBe(200);
+  const sixth = await send();
+  expect(sixth.status).toBe(429);
+  expect(Number(sixth.headers["retry-after"])).toBeGreaterThan(0);
+});
