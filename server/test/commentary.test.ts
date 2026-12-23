@@ -65,6 +65,7 @@ test("the AI is given this ball's facts and nothing else", async () => {
 
 test.each([
   ["a number that is not in the facts", "Mehta hits 4, his 3rd boundary today!"],
+  ["a number in words that is not in the facts", "Mehta takes five off it!"],
   ["more than one line", "Four!\nWhat a shot."],
   ["an empty reply", "   "],
   ["a reply that is far too long", `Mehta ${"really ".repeat(40)}hits it`],
@@ -106,4 +107,9 @@ test("once the per-minute budget is spent, the template is used without asking t
   expect(ai.calls).toHaveLength(2);
   now += 60_000;
   expect(await commentate(four)).toBe("Mehta drives.");
+});
+
+test("a number in words is fine when it matches the runs", async () => {
+  const commentate = createCommentator(fakeAi("Mehta clips it away for four.").generate);
+  expect(await commentate(four)).toBe("Mehta clips it away for four.");
 });
