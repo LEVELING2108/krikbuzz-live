@@ -22,6 +22,8 @@ export interface LeaderboardRow {
   userId: number;
   name: string;
   points: number;
+  /** Picks that scored 10: the right bucket. */
+  correct: number;
 }
 
 /**
@@ -63,7 +65,8 @@ export async function scoreFinishedOvers(pool: Pool, matchId: string): Promise<n
 export async function leaderboard(pool: Pool, matchId: string): Promise<LeaderboardRow[]> {
   const { rows } = await pool.query<LeaderboardRow>(
     `SELECT (rank() OVER (ORDER BY sum(coalesce(p.points, 0)) DESC))::int AS rank,
-            u.id AS "userId", u.name, sum(coalesce(p.points, 0))::int AS points
+            u.id AS "userId", u.name, sum(coalesce(p.points, 0))::int AS points,
+            (count(*) FILTER (WHERE p.points = 10))::int AS correct
      FROM predictions p JOIN users u ON u.id = p.user_id
      WHERE p.match_id = $1
      GROUP BY u.id, u.name
