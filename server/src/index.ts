@@ -61,12 +61,23 @@ if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN) {
 }
 
 const ai = providers.length > 0 ? createChain(providers) : null;
+// Commentary asks for a line on every watched ball, far more calls than chat and questions. It
+// starts with the provider that has the largest free daily allowance, so it does not use up the
+// smaller allowances that moderation and Ask the match depend on.
+const commentaryProviders = [
+  ...providers.filter((p) => p.name === "Cloudflare"),
+  ...providers.filter((p) => p.name !== "Cloudflare"),
+];
+const commentaryAi = providers.length > 0 ? createChain(commentaryProviders) : null;
 const moderator = createModerator(ai ? aiModerator(ai) : null);
 // Only balls someone is watching reach the commentator, and at one ball every 2 seconds this
 // budget lets each of them use the AI. Each provider gives up after 6 seconds, so the timeout
 // leaves time for all four.
-const commentate = createCommentator(ai, { perMinute: 30, timeoutMs: 25_000 });
-if (ai) console.log(`AI providers, in order: ${providers.map((p) => p.name).join(", ")}`);
+const commentate = createCommentator(commentaryAi, { perMinute: 30, timeoutMs: 25_000 });
+if (ai) {
+  console.log(`AI providers, in order: ${providers.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for commentary, in order: ${commentaryProviders.map((p) => p.name).join(", ")}`);
+}
 else console.warn("No AI key is set: AI features use their fallbacks");
 
 const { server, hub, simulator } = createLiveServer({
