@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { createApp } from "../src/app.js";
 import { createToken } from "../src/auth/tokens.js";
 import { migrate } from "../src/db/migrate.js";
+import { scoreFinishedOvers } from "../src/predictions/scoring.js";
 import { Simulator } from "../src/simulator/simulator.js";
 import { createTestDb } from "./test-db.js";
 
@@ -124,4 +125,37 @@ test("before the first ball, the first two innings are open", async () => {
 
 test("an unknown match gives 404", async () => {
   expect((await predict(fan, { innings: 1, over: 1, bucket: "0-5" }, "nope")).status).toBe(404);
+});
+
+const myPredictions = (token: string | null, matchId = "demo") => {
+  const req = request(app).get(`/api/matches/${matchId}/predictions`);
+  return token ? req.set("Authorization", `Bearer ${token}`) : req;
+};
+
+test("seeing your own predictions needs a login", async () => {
+  expect((await myPredictions(null)).status).toBe(401);
+  expect((await myPredictions(fan, "nope")).status).toBe(404);
+});
+
+test("a fan sees only their own predictions, newest first, with points once the over is scored", async () => {
+  await predict(fan, { innings: 1, over: 2, bucket: "0-5" });
+  await predict(fan, { innings: 1, over: 3, bucket: "11+" });
+  await predict(otherFan, { innings: 1, over: 2, bucket: "6-10" });
+
+  const before = await myPredictions(fan);
+  expect(before.status).toBe(200);
+  expect(before.body).toEqual({
+    predictions: [
+      { matchId: "demo", innings: 1, over: 3, bucket: "11+", points: null },
+      { matchId: "demo", innings: 1, over: 2, bucket: "0-5", points: null },
+    ],
+  });
+
+  // Over 2 is one ball of 1 run, finished once over 3 starts: "0-5" was right.
+  await bowled(1, 2);
+  await bowled(1, 3);
+  await scoreFinishedOvers(db.pool, "demo");
+  const after = await myPredictions(fan);
+  expect(after.body.predictions.map((p: { over: number; points: number | null }) => [p.over, p.points]))
+    .toEqual([[3, null], [2, 10]]);
 });

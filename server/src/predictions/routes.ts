@@ -5,7 +5,7 @@ import type { User } from "../auth/users.js";
 import { latestInnings } from "../matches/balls.js";
 import { findMatch } from "../matches/matches.js";
 import { OVERS_PER_INNINGS } from "../simulator/engine.js";
-import { BUCKETS, createPrediction, type Bucket } from "./predictions.js";
+import { BUCKETS, createPrediction, listMyPredictions, type Bucket } from "./predictions.js";
 
 const ERRORS = {
   locked: "Predictions for this over are closed",
@@ -17,6 +17,17 @@ const isWhole = (value: unknown, min: number, max = Infinity): value is number =
 
 export function predictionRoutes({ pool, jwtSecret }: AppDeps): Router {
   const router = Router({ mergeParams: true });
+
+  // The caller's own predictions, so the app can show each pick and its points.
+  router.get("/", requireAuth(pool, jwtSecret), async (req, res) => {
+    const matchId = (req.params as { id: string }).id;
+    if (!(await findMatch(pool, matchId))) {
+      res.status(404).json({ error: "Match not found" });
+      return;
+    }
+    const user = res.locals.user as User;
+    res.json({ predictions: await listMyPredictions(pool, user.id, matchId) });
+  });
 
   router.post("/", requireAuth(pool, jwtSecret), requireRole("fan"), async (req, res) => {
     const matchId = (req.params as { id: string }).id;

@@ -43,3 +43,18 @@ export async function createPrediction(
   );
   return { error: existing.rowCount ? "duplicate" : "locked" };
 }
+
+/** How many of a fan's predictions are listed: more than two matches' worth of overs. */
+export const MY_PREDICTIONS_LIMIT = 50;
+
+/** A fan's predictions for a match, newest over first. */
+export async function listMyPredictions(pool: Pool, userId: number, matchId: string): Promise<Prediction[]> {
+  const { rows } = await pool.query<Prediction>(
+    `SELECT ${COLUMNS} FROM predictions
+     WHERE user_id = $1 AND match_id = $2
+     ORDER BY innings DESC, over DESC
+     LIMIT ${MY_PREDICTIONS_LIMIT}`,
+    [userId, matchId],
+  );
+  return rows;
+}
