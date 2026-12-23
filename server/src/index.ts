@@ -48,10 +48,24 @@ if (env.OPENROUTER_API_KEY) {
   providers.push({ name: "OpenRouter", generate });
 }
 
+if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN) {
+  const generate = createOpenAiCompatible({
+    name: "Cloudflare",
+    baseUrl: `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`,
+    apiKey: env.CLOUDFLARE_API_TOKEN,
+    model: env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+    outputLimitField: "max_tokens",
+    timeoutMs,
+  });
+  providers.push({ name: "Cloudflare", generate });
+}
+
 const ai = providers.length > 0 ? createChain(providers) : null;
 const moderator = createModerator(ai ? aiModerator(ai) : null);
-// Each provider gives up after 6 seconds, so this leaves time for all three.
-const commentate = createCommentator(ai, { timeoutMs: 20_000 });
+// Only balls someone is watching reach the commentator, and at one ball every 2 seconds this
+// budget lets each of them use the AI. Each provider gives up after 6 seconds, so the timeout
+// leaves time for all four.
+const commentate = createCommentator(ai, { perMinute: 30, timeoutMs: 25_000 });
 if (ai) console.log(`AI providers, in order: ${providers.map((p) => p.name).join(", ")}`);
 else console.warn("No AI key is set: AI features use their fallbacks");
 

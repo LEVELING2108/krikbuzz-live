@@ -68,17 +68,20 @@ The app runs on Render, from [render.yaml](render.yaml), with Postgres on Aiven.
    - `DATABASE_URL`: the Service URI from Aiven
    - `DATABASE_CA_CERT`: the full CA certificate from Aiven, including the `BEGIN` and `END` lines
    - `SEED_ADMIN_PASSWORD` and `SEED_FAN_PASSWORD`: 8 or more characters each
-   - `GEMINI_API_KEY`, `GROQ_API_KEY` and `OPENROUTER_API_KEY`: optional, see below
+   - `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`: optional, see below
 4. Point an uptime monitor at `/api/health`, every 5 minutes. Render's free plan puts a service to sleep after 15 minutes without traffic.
 
 ### AI providers
 
-Chat moderation and ball commentary ask Gemini first, then Groq, then OpenRouter. A provider whose key is not set is skipped. One that fails or times out (6 seconds) passes the request to the next, and one that reports its quota is used up is skipped for 10 minutes. If no provider answers, chat uses the word filter alone and commentary uses a line built from the ball.
+Chat moderation, ball commentary and Ask the match ask Gemini first, then Groq, then OpenRouter, then Cloudflare Workers AI. A provider whose key is not set is skipped. One that fails or times out (6 seconds) passes the request to the next, and one that reports its quota is used up is skipped for 10 minutes. If no provider answers, chat uses the word filter alone and commentary uses a line built from the ball.
 
 | Key | Model, unless overridden |
 | --- | --- |
 | `GEMINI_API_KEY` | `GEMINI_MODEL`, default `gemini-3.5-flash-lite` |
 | `GROQ_API_KEY` | `GROQ_MODEL`, default `openai/gpt-oss-20b` |
 | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL`, default `google/gemma-4-26b-a4b-it:free` |
+| `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` | `CLOUDFLARE_MODEL`, default `@cf/meta/llama-3.1-8b-instruct-fp8-fast` |
+
+Commentary uses the AI only for balls someone is watching: while at least one fan has the match open, every ball goes to the AI (up to 30 a minute). Balls bowled while nobody is watching get the line built from the ball, so the free daily quotas are spent on real viewers and not on an empty room.
 
 On free tiers, providers may keep what is sent to them and use it to improve their products. That means chat messages and ball details, so don't put personal information in chat.

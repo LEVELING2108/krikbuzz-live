@@ -11,12 +11,14 @@ export interface OpenAiCompatibleOptions {
   extraBody?: Record<string, unknown>;
   /** Added to every output limit, for models whose hidden reasoning counts towards it. */
   extraOutputTokens?: number;
+  /** The output limit's field name: OpenAI's current one, or the older one some providers use. */
+  outputLimitField?: "max_completion_tokens" | "max_tokens";
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
 }
 
 /**
- * One call to a chat completions endpoint in OpenAI's format, as Groq and OpenRouter offer.
+ * One call to a chat completions endpoint in OpenAI's format, as Groq, OpenRouter and Cloudflare offer.
  * Throws an AiError if no answer comes back.
  */
 export function createOpenAiCompatible({
@@ -26,6 +28,7 @@ export function createOpenAiCompatible({
   model,
   extraBody = {},
   extraOutputTokens = 0,
+  outputLimitField = "max_completion_tokens",
   fetch = globalThis.fetch,
   timeoutMs = 3000,
 }: OpenAiCompatibleOptions): Generate {
@@ -43,7 +46,7 @@ export function createOpenAiCompatible({
             { role: "system", content: instruction },
             { role: "user", content: input },
           ],
-          max_completion_tokens: maxOutputTokens + extraOutputTokens,
+          [outputLimitField]: maxOutputTokens + extraOutputTokens,
           ...extraBody,
         }),
         signal: AbortSignal.timeout(timeoutMs),

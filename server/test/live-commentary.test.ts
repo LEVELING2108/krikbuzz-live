@@ -1,7 +1,8 @@
 import type { AddressInfo } from "node:net";
 import request from "supertest";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { WebSocket } from "ws";
+import { templateLine } from "../src/ai/commentary.js";
 import { migrate } from "../src/db/migrate.js";
 import type { Ball } from "../src/matches/balls.js";
 import { createLiveServer } from "../src/server.js";
@@ -27,9 +28,13 @@ afterEach(async () => {
 });
 afterAll(() => db?.close());
 
-async function start(commentate: (ball: Ball) => Promise<string>, intervalMs?: number) {
+async function listen(commentate: (ball: Ball) => Promise<string>, intervalMs?: number) {
   live = createLiveServer({ pool: db.pool, jwtSecret: "unused", commentate, intervalMs });
   await new Promise<void>((resolve) => live.server.listen(0, "127.0.0.1", resolve));
+}
+
+async function start(commentate: (ball: Ball) => Promise<string>, intervalMs?: number) {
+  await listen(commentate, intervalMs);
   const { port } = live.server.address() as AddressInfo;
   messages = [];
   socket = new WebSocket(`ws://127.0.0.1:${port}/ws?matchId=demo`);
@@ -64,4 +69,16 @@ test("a commentator that never answers does not hold up the live feed", async ()
   await expect.poll(() => messages.filter((m) => m.type === "ball").length, { timeout: 2000 })
     .toBeGreaterThanOrEqual(10);
   expect(messages.some((m) => m.type === "commentary")).toBe(false);
+});
+
+test("a ball nobody is watching gets the template line, without asking the commentator", async () => {
+  const commentate = vi.fn(async () => "AI line");
+  await listen(commentate);
+  await live.simulator.step();
+
+  const stored = async () => (await request(live.server).get("/api/matches/demo/balls")).body.balls;
+  await expect.poll(async () => (await stored())[0]?.commentary).toBeTruthy();
+  const [ball] = await stored();
+  expect(ball.commentary).toBe(templateLine(ball));
+  expect(commentate).not.toHaveBeenCalled();
 });

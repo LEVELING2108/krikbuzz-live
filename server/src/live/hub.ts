@@ -60,6 +60,12 @@ export class Hub {
     }
   }
 
+  /** Whether anyone has this match open right now. */
+  hasFans(matchId: string): boolean {
+    for (const fan of this.fans) if (fan.matchId === matchId) return true;
+    return false;
+  }
+
   /** Disconnects every fan, so they reconnect to a server that is staying up. */
   async close(): Promise<void> {
     clearInterval(this.heartbeat);
