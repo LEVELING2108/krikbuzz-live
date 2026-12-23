@@ -10,6 +10,8 @@ interface Options {
   onBall: (ball: Ball) => void;
   onCommentary: (ballSeq: number, commentary: string) => void;
   onState: (state: LiveState) => void;
+  /** An over has been scored: the server sends the new leaderboard. */
+  onScored?: () => void;
 }
 
 const FIRST_WAIT_MS = 1000;
@@ -22,7 +24,7 @@ const REFUSED = 1008;
  * Follows a match's balls over the WebSocket. After a drop it reconnects on its own from the last
  * ball seen, so missed balls arrive in order and none arrives twice. Returns a function that stops it.
  */
-export function connectLive({ matchId, since, onBall, onCommentary, onState }: Options): () => void {
+export function connectLive({ matchId, since, onBall, onCommentary, onState, onScored }: Options): () => void {
   let lastSeq = since;
   let failures = 0;
   let socket: WebSocket | null = null;
@@ -58,6 +60,8 @@ export function connectLive({ matchId, since, onBall, onCommentary, onState }: O
         onBall(message as unknown as Ball);
       } else if (message.type === "commentary" && typeof message.ballSeq === "number" && message.commentary) {
         onCommentary(message.ballSeq, message.commentary);
+      } else if (message.type === "leaderboard") {
+        onScored?.();
       }
     };
     ws.onclose = (event: CloseEvent) => {
