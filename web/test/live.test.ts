@@ -13,14 +13,16 @@ function connect(since = 10) {
   const balls: number[] = [];
   const lines: [number, string][] = [];
   const states: LiveState[] = [];
+  let scored = 0;
   const stop = connectLive({
     matchId: "demo",
     since,
     onBall: (b) => balls.push(b.seq),
     onCommentary: (seq, line) => lines.push([seq, line]),
     onState: (state) => states.push(state),
+    onScored: () => (scored += 1),
   });
-  return { balls, lines, states, stop };
+  return { balls, lines, states, stop, scored: () => scored };
 }
 
 const withSeq = (seq: number) => ({ type: "ball", ...ball(1, 1, 1, 0), seq });
@@ -119,4 +121,11 @@ test("stopping closes the socket and nothing reconnects", () => {
   window.dispatchEvent(new Event("online"));
   vi.advanceTimersByTime(60_000);
   expect(FakeSocket.opened).toHaveLength(1);
+});
+
+test("a leaderboard message says an over has been scored", () => {
+  const live = connect();
+  FakeSocket.last.open();
+  FakeSocket.last.receive({ type: "leaderboard", matchId: "demo", leaderboard: [] });
+  expect(live.scored()).toBe(1);
 });
