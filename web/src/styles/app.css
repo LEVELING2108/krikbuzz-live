@@ -1,0 +1,83 @@
+/* Layout and components, built on the design tokens. */
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.muted { color: var(--muted); }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; }
+a { color: var(--pitch); font-weight: 600; }
+
+/* Logo */
+.logo { display: inline-flex; align-items: center; gap: var(--s2); }
+.logo-name { font-family: var(--font-display); font-weight: 600; font-size: 18px; color: var(--ink); }
+
+/* Header */
+.header {
+  position: sticky; top: 0; z-index: 10;
+  height: var(--header-h); padding: 0 var(--s4);
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--card); border-bottom: 1px solid var(--line);
+}
+.header-home { text-decoration: none; display: inline-flex; min-height: var(--tap); align-items: center; }
+.header-user { display: flex; align-items: center; gap: var(--s3); font-size: 15px; }
+.header-name { color: var(--text-2); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-button {
+  background: none; border: 0; padding: 0 var(--s1); min-height: var(--tap);
+  font: inherit; font-weight: 600; color: var(--pitch); cursor: pointer;
+}
+.button-outline {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--s4);
+  border: 1.5px solid var(--pitch); border-radius: var(--r-pill);
+  color: var(--pitch); font-weight: 600; text-decoration: none;
+}
+
+.page { padding: var(--s5) var(--s4); }
+.page h1 { font-size: 26px; margin-bottom: var(--s3); }
+
+/* Sign up and log in */
+.auth { padding: 40px var(--s5) var(--s5); }
+.auth-logo { display: inline-flex; text-decoration: none; min-height: var(--tap); align-items: center; }
+.auth h1 { font-size: 28px; margin-top: var(--s5); }
+.auth-lead { color: var(--muted); margin: var(--s2) 0 var(--s5); line-height: 1.4; }
+.auth form { display: flex; flex-direction: column; gap: var(--s4); }
+.auth-switch { text-align: center; color: var(--text-2); margin-top: var(--s5); }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 600; font-size: 15px; }
+.field-box { position: relative; }
+.field input {
+  box-sizing: border-box; width: 100%; height: 48px; padding: 0 var(--s4);
+  font: inherit; font-size: 16px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--control-line); border-radius: var(--r-control);
+}
+.field input[type="password"], .field-box:has(.eye) input { padding-right: 52px; }
+.field input[aria-invalid="true"] { border: 1.5px solid var(--wicket); }
+.eye {
+  position: absolute; right: 2px; top: 2px; width: var(--tap); height: var(--tap);
+  display: grid; place-items: center; background: none; border: 0; border-radius: var(--r-control);
+  color: var(--text-2); cursor: pointer;
+}
+.field-error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--wicket); font-size: 14px; }
+.field-hint { margin: 0; color: var(--muted); font-size: 13px; }
+.error-icon { flex: none; }
+
+.form-alert {
+  display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s4); padding: var(--s3) var(--s4);
+  background: var(--wicket-tint); border: 1px solid #FECDCA; border-radius: var(--r-control);
+  color: var(--wicket); font-weight: 600; font-size: 15px;
+}
+
+.button-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-height: 52px; margin-top: var(--s2); border: 0; border-radius: var(--r-control);
+  background: var(--pitch); color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer;
+}
+.button-primary:disabled { opacity: .8; cursor: progress; }
+
+.spinner {
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 2.5px solid rgb(255 255 255 / .4); border-top-color: #fff;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
