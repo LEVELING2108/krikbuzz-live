@@ -73,7 +73,7 @@ The app runs on Render, from [render.yaml](render.yaml), with Postgres on Aiven.
 
 ### AI providers
 
-Chat moderation, ball commentary and Ask the match ask Gemini first, then Groq, then OpenRouter, then Cloudflare Workers AI. A provider whose key is not set is skipped. One that fails or times out (6 seconds) passes the request to the next, and one that reports its quota is used up is skipped for 10 minutes. If no provider answers, chat uses the word filter alone and commentary uses a line built from the ball.
+Chat moderation and Ask the match ask Gemini first, then Groq, then OpenRouter, then Cloudflare Workers AI. Ball commentary makes far more calls, so it asks Cloudflare first, whose free daily allowance is the largest, and then the others in the same order. A provider whose key is not set is skipped. One that fails or times out (6 seconds) passes the request to the next, and one that reports its quota is used up is skipped for 10 minutes. If no provider answers, chat uses the word filter alone and commentary uses a line built from the ball.
 
 | Key | Model, unless overridden |
 | --- | --- |
