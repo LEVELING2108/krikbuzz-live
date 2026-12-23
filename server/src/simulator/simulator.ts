@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { insertBall, listLatestInnings, type Ball } from "../matches/balls.js";
+import { insertBall, listCurrentMatchBalls, type Ball } from "../matches/balls.js";
 import { advance, bowl, startInnings, type InningsState } from "./engine.js";
 
 export interface SimulatorOptions {
@@ -89,12 +89,28 @@ export class Simulator {
     return ball;
   }
 
-  /** Rebuilds the position from the stored balls, so a restart continues mid-over. */
+  /**
+   * Rebuilds the position from the stored balls of the current match, so a restart continues
+   * mid-over and a chase still knows its target.
+   */
   private async loadPosition() {
-    const balls = await listLatestInnings(this.pool, this.matchId);
-    return {
-      seq: balls.at(-1)?.seq ?? 0,
-      state: balls.reduce<InningsState>(advance, startInnings(balls[0]?.innings ?? 1)),
-    };
+    const balls = await listCurrentMatchBalls(this.pool, this.matchId);
+    return { seq: balls.at(-1)?.seq ?? 0, state: replay(balls) };
   }
+}
+
+/**
+ * The state after the stored balls. Balls stored under older rules may run on after the point where
+ * today's rules end an innings: those are skipped, so the next ball starts the next innings.
+ */
+export function replay(balls: Ball[]): InningsState {
+  let state = startInnings(balls[0]?.innings ?? 1);
+  for (const ball of balls) {
+    if (ball.innings > state.innings) {
+      const chasing = ball.innings % 2 === 0;
+      state = startInnings(ball.innings, chasing ? state.runs + 1 : null);
+    }
+    if (ball.innings === state.innings) state = advance(state, ball);
+  }
+  return state;
 }

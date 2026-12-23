@@ -30,13 +30,20 @@ test("200 innings all follow the rules of the game", () => {
 
   const endings = new Set<string>();
   const seen = new Set<string>();
-  for (const balls of innings.values()) {
+  let firstInningsRuns = 0;
+  for (const [number, balls] of innings) {
     const legal = balls.filter(isLegal);
     const wickets = balls.filter((ball) => ball.wicket).length;
-    expect(wickets === 10 || legal.length === 120).toBe(true);
+    const runs = balls.reduce((total, ball) => total + ball.runs, 0);
+    // The chase stops as soon as it passes the first innings, and not a ball earlier.
+    const chasing = number % 2 === 0;
+    const chased = chasing && runs > firstInningsRuns;
+    if (chased) expect(runs - balls.at(-1)!.runs).toBeLessThanOrEqual(firstInningsRuns);
+    if (!chasing) firstInningsRuns = runs;
+    expect(chased || wickets === 10 || legal.length === 60).toBe(true);
     expect(wickets).toBeLessThanOrEqual(10);
-    expect(legal.length).toBeLessThanOrEqual(120);
-    endings.add(wickets === 10 ? "all out" : "20 overs");
+    expect(legal.length).toBeLessThanOrEqual(60);
+    endings.add(chased ? "chased" : wickets === 10 ? "all out" : "10 overs");
 
     let legalBefore = 0;
     for (const ball of balls) {
@@ -50,20 +57,22 @@ test("200 innings all follow the rules of the game", () => {
     balls.forEach((ball, i) => {
       if (ball.wicket) expect(balls.slice(i + 1).some((b) => b.batter === ball.batter)).toBe(false);
     });
-    // No bowler gets more than four overs.
+    // No bowler gets more than two of the ten overs.
     for (const bowler of new Set(balls.map((ball) => ball.bowler))) {
       const overs = new Set(balls.filter((b) => b.bowler === bowler).map((b) => b.over));
-      expect(overs.size).toBeLessThanOrEqual(4);
+      expect(overs.size).toBeLessThanOrEqual(2);
     }
   }
-  expect([...endings].sort()).toEqual(["20 overs", "all out"]);
+  // All out is rare in 10 overs at these odds; the simulator tests bowl a side out on purpose.
+  expect(endings).toContain("10 overs");
+  expect(endings).toContain("chased");
   expect([...seen].sort()).toEqual(["bye", "leg-bye", "no-ball", "none", "wicket", "wide"]);
 });
 
-test("a wide or no-ball does not use up a ball", () => {
+test("a wide or no-ball adds runs but does not use up a ball", () => {
   const start = startInnings(1);
-  expect(advance(start, delivery(1, "wide"))).toEqual(start);
-  expect(advance(start, delivery(5, "no-ball"))).toEqual(start);
+  expect(advance(start, delivery(1, "wide"))).toEqual({ ...start, runs: 1 });
+  expect(advance(start, delivery(5, "no-ball"))).toEqual({ ...start, runs: 5 });
 });
 
 test("batters swap ends on odd runs and at the end of an over", () => {
@@ -77,10 +86,28 @@ test("batters swap ends on odd runs and at the end of an over", () => {
 });
 
 test("teams alternate and the innings number keeps rising", () => {
-  const lastBall = { ...startInnings(2), legalBalls: 119 };
+  const lastBall = { ...startInnings(2, 500), legalBalls: 59 };
   expect(advance(lastBall, delivery(1, "wide")).innings).toBe(2);
   expect(advance(lastBall, delivery(0))).toEqual(startInnings(3));
   const opener = (innings: number) => bowl(startInnings(innings), () => 0).batter;
   expect(opener(1)).toBe(opener(3));
   expect(opener(1)).not.toBe(opener(2));
+});
+
+test("the second innings chases one more than the first innings made", () => {
+  const lastBall = { ...startInnings(1), runs: 50, legalBalls: 59 };
+  expect(advance(lastBall, delivery(1))).toEqual(startInnings(2, 52));
+});
+
+test("the chase ends as soon as the target is reached, and the next match begins", () => {
+  const chasing = { ...startInnings(2, 52), runs: 48, legalBalls: 10 };
+  expect(advance(chasing, delivery(3))).toMatchObject({ innings: 2, runs: 51 });
+  expect(advance(chasing, delivery(4))).toEqual(startInnings(3));
+  expect(advance(chasing, delivery(5, "wide"))).toEqual(startInnings(3));
+});
+
+test("an innings already past 10 overs, from the old 20-over rule, ends on its next legal ball", () => {
+  const longInnings = { ...startInnings(1), runs: 120, legalBalls: 70 };
+  expect(advance(longInnings, delivery(1, "wide"))).toMatchObject({ innings: 1 });
+  expect(advance(longInnings, delivery(0))).toEqual(startInnings(2, 121));
 });

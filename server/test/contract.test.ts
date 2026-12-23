@@ -132,10 +132,10 @@ test("POST /api/matches/:id/predictions {innings, over, bucket} takes 0-5, 6-10 
   const innings = last.innings + 1;
   const buckets = ["0-5", "6-10", "11+"];
   for (const [i, bucket] of buckets.entries()) {
-    expect((await call("POST", path, { innings, over: 18 + i, bucket }, fan)).status).toBe(201);
+    expect((await call("POST", path, { innings, over: 8 + i, bucket }, fan)).status).toBe(201);
   }
-  expect((await call("POST", path, { innings, over: 17, bucket: "12+" }, fan)).status).toBe(400);
-  expect((await call("POST", path, { innings, over: 18, bucket: "0-5" }, fan)).status).toBe(409);
+  expect((await call("POST", path, { innings, over: 7, bucket: "12+" }, fan)).status).toBe(400);
+  expect((await call("POST", path, { innings, over: 8, bucket: "0-5" }, fan)).status).toBe(409);
 });
 
 test("GET /api/matches/:id/leaderboard", async () => {
