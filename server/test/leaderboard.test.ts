@@ -65,7 +65,7 @@ const leaderboard = async () =>
 
 const table = async () => (await leaderboard()).map(({ rank, name, points }) => [rank, name, points]);
 
-test("an over is scored when it ends: 10 for the right bucket, 3 for the next one up", async () => {
+test("an over is scored when it ends: 10 for the right bucket, 3 for a bucket either side", async () => {
   await start(ONE_RUN); // Six singles: an over of 6 runs, in the 6-10 bucket.
   await predict("Asha", 1, 1, "6-10");
   await predict("Bilal", 1, 1, "11+");
@@ -79,7 +79,7 @@ test("an over is scored when it ends: 10 for the right bucket, 3 for the next on
   await expect.poll(table).toEqual([
     [1, "Asha", 10],
     [2, "Bilal", 3],
-    [3, "Chen", 0],
+    [2, "Chen", 3],
   ]);
 });
 
@@ -96,7 +96,7 @@ test("points add up across overs, and tied fans share a rank", async () => {
     [1, "Asha", 13],
     [1, "Bilal", 13],
     [3, "Chen", 10],
-    [4, "Dev", 0],
+    [4, "Dev", 3],
   ]);
 });
 
