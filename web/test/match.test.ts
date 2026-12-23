@@ -1,0 +1,92 @@
+import { expect, test } from "vitest";
+import { badge, feedItems, matchView, overLabel } from "../src/match";
+import { ball, balls } from "./balls";
+
+const teams = { teamA: "India", teamB: "Australia" };
+
+// India's first over: 1, wide, 4, W, 0, 6, 1 = 13 runs from 6 legal balls; then 2 off the first of over 2.
+const firstOver = balls(1, [1, "wd", 4, "W", 0, 6, 1, 2]);
+
+test("the scoreboard counts legal balls only, and works out the run rate", () => {
+  const view = matchView(teams, firstOver);
+  expect(view).toMatchObject({
+    label: "1st innings",
+    battingTeam: "India",
+    score: "15/1",
+    overs: "1.1 / 10 ov",
+    runRate: "RR 12.86", // 15 runs off 7 legal balls is 12.857 an over.
+    situation: "India bat first · Australia bowl",
+    batter: "Aarav Mehta",
+    bowler: "Max Thornton",
+  });
+  expect(view.thisOver.map(badge)).toEqual([{ text: "2", kind: "dot", spoken: "2 runs" }]);
+});
+
+test("ball badges show the outcome in words as well as colour", () => {
+  expect(firstOver.slice(0, 7).map((b) => badge(b).text)).toEqual(["1", "Wd", "4", "W", "0", "6", "1"]);
+  expect(badge(firstOver[1]!)).toEqual({ text: "Wd", kind: "extra", spoken: "Wide, 1 run" });
+  expect(badge(firstOver[2]!)).toEqual({ text: "4", kind: "four", spoken: "Four" });
+  expect(badge(firstOver[3]!)).toEqual({ text: "W", kind: "wicket", spoken: "Wicket" });
+  expect(badge(firstOver[4]!)).toEqual({ text: "0", kind: "dot", spoken: "No run" });
+  expect(badge(firstOver[5]!)).toEqual({ text: "6", kind: "six", spoken: "Six" });
+  expect(badge(ball(1, 1, 1, 1, "leg-bye")).text).toBe("Lb");
+});
+
+test("a wide keeps the number of the legal ball still to come", () => {
+  expect(firstOver.slice(0, 3).map(overLabel)).toEqual(["0.1", "0.2", "0.2"]);
+  expect(overLabel(firstOver[7]!)).toBe("1.1");
+});
+
+test("the feed is newest first, with an end-of-over row and the innings it began with", () => {
+  const items = feedItems(teams, firstOver);
+  expect(items.map((item) => (item.kind === "ball" ? item.ball.seq : `${item.kind}: ${"text" in item ? item.text : ""}`)))
+    .toEqual([
+      firstOver[7]!.seq,
+      "over: End of over 1 · 13 runs",
+      ...firstOver.slice(0, 7).map((b) => b.seq).reverse(),
+      "innings: India innings",
+    ]);
+});
+
+// India all out for 6 in 1.5 overs (a six, then ten wickets), so Australia need 7.
+const india = balls(1, [6, "W", "W", "W", "W", "W", "W", "W", "W", "W", "W"]);
+
+test("between innings the scoreboard says what the chase needs", () => {
+  expect(matchView(teams, india)).toMatchObject({
+    label: "Innings break", battingTeam: "India", score: "6/10", overs: "1.5 / 10 ov", situation: "Australia need 7 to win",
+  });
+});
+
+test("in the chase the scoreboard shows the target and what is still needed", () => {
+  const chase = balls(2, [4]);
+  expect(matchView(teams, [...india, ...chase])).toMatchObject({
+    label: "2nd innings", battingTeam: "Australia", score: "4/0", overs: "0.1 / 10 ov",
+    situation: "Target 7 · Need 3 off 59",
+  });
+  const items = feedItems(teams, [...india, ...chase]);
+  expect(items.slice(0, 4).map((item) => item.kind)).toEqual(["ball", "innings", "break", "ball"]);
+  expect(items[2]).toMatchObject({ kind: "break", title: "India innings · 6/10", text: "Australia need 7 to win" });
+});
+
+test("once the chase is won the match is over, and the result tops the feed until the next match", () => {
+  const won = [...india, ...balls(2, [4, 3])];
+  expect(matchView(teams, won)).toMatchObject({
+    label: "Match over", battingTeam: "Australia", score: "7/0", situation: "Australia won by 10 wickets", over: true,
+  });
+  expect(feedItems(teams, won)[0]).toEqual({
+    kind: "result", key: expect.any(String), text: "Australia won by 10 wickets", detail: "India 6/10 · Australia 7/0",
+  });
+
+  // The next match has begun: its first ball is on top, then where it started, then the last result.
+  const next = [...won, ...balls(3, [1])];
+  expect(matchView(teams, next)).toMatchObject({ label: "1st innings", battingTeam: "India", score: "1/0" });
+  expect(feedItems(teams, next).slice(0, 3).map((item) => item.kind)).toEqual(["ball", "innings", "result"]);
+});
+
+test("before the first ball there is nothing to count", () => {
+  expect(matchView(teams, [])).toMatchObject({
+    label: "1st innings", battingTeam: "India", score: "0/0", overs: "0.0 / 10 ov", runRate: "RR 0.00",
+    situation: "India bat first · Australia bowl", batter: null, bowler: null, thisOver: [],
+  });
+  expect(feedItems(teams, [])).toEqual([]);
+});
