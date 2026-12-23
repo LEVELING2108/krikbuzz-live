@@ -61,7 +61,7 @@ test("in the second innings, the chase is worked out from the first", () => {
     ["first innings", "India", 25],
     ["second innings", "Australia", 1],
   ]);
-  expect(facts.chase).toEqual({ battingTeam: "Australia", target: 26, runsNeeded: 25, ballsLeft: 119 });
+  expect(facts.chase).toEqual({ battingTeam: "Australia", target: 26, runsNeeded: 25, ballsLeft: 59 });
 });
 
 test("no balls means no innings", () => {

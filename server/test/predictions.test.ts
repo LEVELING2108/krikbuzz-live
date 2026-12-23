@@ -65,7 +65,7 @@ test("an over is locked once its first ball is bowled, even a wide", async () =>
 
 test("earlier overs and innings are locked too", async () => {
   await bowled(2, 1);
-  for (const [innings, over] of [[1, 20], [1, 5], [2, 1]]) {
+  for (const [innings, over] of [[1, 10], [1, 5], [2, 1]]) {
     expect((await predict(fan, { innings, over, bucket: "0-5" })).status).toBe(409);
   }
   expect((await predict(fan, { innings: 2, over: 2, bucket: "0-5" })).status).toBe(201);

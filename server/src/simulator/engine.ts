@@ -1,7 +1,8 @@
 import type { Ball } from "../matches/balls.js";
 import { BALLS_PER_OVER, isLegal } from "../matches/scoreboard.js";
 
-export const OVERS_PER_INNINGS = 20;
+// Short innings, so a visitor sees an innings break and a result within a few minutes.
+export const OVERS_PER_INNINGS = 10;
 export const WICKETS_PER_INNINGS = 10;
 
 type Delivery = Pick<Ball, "runs" | "extraType" | "wicket">;
@@ -11,6 +12,9 @@ export type SimulatedBall = Delivery &
 /** Where an innings stands. Batters are positions in the batting order. */
 export interface InningsState {
   innings: number;
+  /** The runs the chasing side needs; null in a first innings. */
+  target: number | null;
+  runs: number;
   legalBalls: number;
   wickets: number;
   striker: number;
@@ -42,8 +46,8 @@ const OUTCOMES: [number, number, Ball["extraType"], boolean][] = [
   [1, 1, "leg-bye", false],
 ];
 
-export function startInnings(innings: number): InningsState {
-  return { innings, legalBalls: 0, wickets: 0, striker: 0, nonStriker: 1 };
+export function startInnings(innings: number, target: number | null = null): InningsState {
+  return { innings, target, runs: 0, legalBalls: 0, wickets: 0, striker: 0, nonStriker: 1 };
 }
 
 /** Bowls the next ball. `random` returns a number from 0 up to 1, like Math.random. */
@@ -74,9 +78,12 @@ function pickOutcome(roll: number) {
   return OUTCOMES[0]!;
 }
 
-/** The state after a ball. Starts the next innings when this one is over. */
+/**
+ * The state after a ball. Starts the next innings when this one is over: the chase once the first
+ * innings ends, the next match once the chase ends.
+ */
 export function advance(state: InningsState, delivery: Delivery): InningsState {
-  const next = { ...state };
+  const next = { ...state, runs: state.runs + delivery.runs };
   const legal = isLegal(delivery);
 
   if (delivery.wicket) {
@@ -84,11 +91,16 @@ export function advance(state: InningsState, delivery: Delivery): InningsState {
     next.striker = next.wickets + 1;
   }
   if (legal) next.legalBalls += 1;
+  const chased = next.target !== null && next.runs >= next.target;
   if (
-    next.wickets === WICKETS_PER_INNINGS ||
-    next.legalBalls === OVERS_PER_INNINGS * BALLS_PER_OVER
+    chased ||
+    next.wickets >= WICKETS_PER_INNINGS ||
+    // At least, not exactly: innings stored under the old 20-over rule may already be past it.
+    (legal && next.legalBalls >= OVERS_PER_INNINGS * BALLS_PER_OVER)
   ) {
-    return startInnings(state.innings + 1);
+    // Innings keep counting up: an odd one starts a match, and the even one after it chases.
+    const firstInnings = state.innings % 2 === 1;
+    return startInnings(state.innings + 1, firstInnings ? next.runs + 1 : null);
   }
 
   // The one-run penalty for a wide or no-ball is not run by the batters.
