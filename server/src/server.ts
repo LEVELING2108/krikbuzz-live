@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { Pool } from "pg";
-import { createCommentator } from "./ai/commentary.js";
+import { createCommentator, templateLine } from "./ai/commentary.js";
 import type { Generate } from "./ai/generate.js";
 import { createApp } from "./app.js";
 import type { Moderator } from "./chat/moderation.js";
@@ -54,7 +54,8 @@ export function createLiveServer({
 
   async function commentOn(ball: Ball) {
     try {
-      const commentary = await commentate(ball);
+      // AI calls are kept for balls someone is watching, so free quotas last for real viewers.
+      const commentary = hub.hasFans(ball.matchId) ? await commentate(ball) : templateLine(ball);
       await setCommentary(pool, ball.matchId, ball.seq, commentary);
       // "ballSeq", not "seq": only ball messages carry a seq, so clients can rely on it.
       hub.broadcast(ball.matchId, { type: "commentary", ballSeq: ball.seq, commentary });
