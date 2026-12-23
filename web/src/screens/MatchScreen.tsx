@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type UIEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
 import { Link, Route, Routes, useParams } from "react-router";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -7,6 +7,7 @@ import { Header } from "../components/Header";
 import { Scoreboard } from "../components/Scoreboard";
 import { EmptyState, ErrorState } from "../components/States";
 import { TabBar } from "../components/TabBar";
+import { connectLive, type LiveState } from "../live";
 import { feedItems, matchView, type Ball } from "../match";
 import type { Match } from "../types";
 
@@ -17,7 +18,8 @@ type State =
   | { kind: "loading" }
   | { kind: "error" }
   | { kind: "missing" }
-  | { kind: "ready"; match: Match; balls: Ball[] };
+  /** since: the last seq of the first load. Balls after it came live, and slide in. */
+  | { kind: "ready"; match: Match; balls: Ball[]; since: number };
 
 /** One match: the scoreboard on top, a section below it, and the tabs along the bottom. */
 export function MatchScreen() {
@@ -25,6 +27,11 @@ export function MatchScreen() {
   const { user } = useAuth();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [compact, setCompact] = useState(false);
+  const [live, setLive] = useState<LiveState>("live");
+  const [unseen, setUnseen] = useState(false);
+  const body = useRef<HTMLElement>(null);
+  // Read by the live handlers, which must not reconnect each time the user scrolls.
+  const scrolled = useRef(false);
 
   const load = useCallback(async () => {
     setState({ kind: "loading" });
@@ -37,7 +44,7 @@ export function MatchScreen() {
       }
       // The last two matches are enough to show the one being played and how the one before ended.
       const { balls } = await api<{ balls: Ball[] }>(`/api/matches/${encodeURIComponent(id)}/balls?since=${match.recentSince}`);
-      setState({ kind: "ready", match, balls });
+      setState({ kind: "ready", match, balls, since: balls.at(-1)?.seq ?? match.recentSince });
     } catch {
       setState({ kind: "error" });
     }
@@ -55,7 +62,43 @@ export function MatchScreen() {
     });
   }, []);
 
-  const onScroll = (event: UIEvent<HTMLElement>) => setCompact(event.currentTarget.scrollTop > COMPACT_AFTER_PX);
+  /** Puts a commentary line on the ball it was written for. */
+  const fillIn = useCallback((seq: number, commentary: string) => {
+    setState((now) => now.kind !== "ready" ? now : {
+      ...now,
+      balls: now.balls.map((ball) => (ball.seq === seq ? { ...ball, commentary } : ball)),
+    });
+  }, []);
+
+  // Once the first load is in, follow the match live from the last ball it had.
+  const since = state.kind === "ready" ? state.since : null;
+  useEffect(() => {
+    if (since === null) return;
+    return connectLive({
+      matchId: id,
+      since,
+      onBall: (ball) => {
+        add([ball]);
+        if (scrolled.current) setUnseen(true);
+      },
+      onCommentary: fillIn,
+      onState: setLive,
+    });
+  }, [id, since, add, fillIn]);
+
+  const onScroll = (event: UIEvent<HTMLElement>) => {
+    const away = event.currentTarget.scrollTop > COMPACT_AFTER_PX;
+    scrolled.current = away;
+    setCompact(away);
+    if (!away) setUnseen(false);
+  };
+
+  const toTop = () => {
+    if (body.current) body.current.scrollTop = 0;
+    scrolled.current = false;
+    setCompact(false);
+    setUnseen(false);
+  };
 
   if (state.kind === "missing") {
     return (
@@ -76,27 +119,40 @@ export function MatchScreen() {
       {state.kind === "error" && (
         <main className="match-body page"><ErrorState message="Couldn't load the feed." onRetry={() => void load()} /></main>
       )}
-      {state.kind === "ready" && <Ready match={state.match} balls={state.balls} compact={compact} onScroll={onScroll} />}
+      {state.kind === "ready" && (
+        <Ready match={state.match} balls={state.balls} since={state.since} live={live} compact={compact}
+          body={body} onScroll={onScroll} unseen={unseen} onTop={toTop} />
+      )}
       <TabBar matchId={id} />
     </div>
   );
 }
 
-function Ready({ match, balls, compact, onScroll }: {
+function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onTop }: {
   match: Match;
   balls: Ball[];
+  since: number;
+  live: LiveState;
   compact: boolean;
+  body: RefObject<HTMLElement | null>;
   onScroll: (event: UIEvent<HTMLElement>) => void;
+  unseen: boolean;
+  onTop: () => void;
 }) {
   const view = useMemo(() => matchView(match, balls), [match, balls]);
   const items = useMemo(() => feedItems(match, balls), [match, balls]);
 
   return (
     <>
-      <Scoreboard view={view} compact={compact} />
-      <main className="match-body" onScroll={onScroll}>
+      <Scoreboard view={view} compact={compact} live={live} />
+      <main className="match-body" ref={body} onScroll={onScroll}>
+        {unseen && (
+          <div className="new-balls">
+            <button type="button" className="button-new-balls" onClick={onTop}>New balls ↑</button>
+          </div>
+        )}
         <Routes>
-          <Route index element={<Feed items={items} />} />
+          <Route index element={<Feed items={items} freshAfter={since} />} />
           <Route path="*" element={<EmptyState><p>Coming soon</p></EmptyState>} />
         </Routes>
       </main>

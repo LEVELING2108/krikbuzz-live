@@ -252,3 +252,17 @@ a { color: var(--pitch); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .board-live-dot { animation: none; }
 }
+
+/* Live updates */
+.board-reconnecting { color: #FCD34D; }
+.new-balls { position: sticky; top: var(--s3); z-index: 2; height: 0; display: flex; justify-content: center; }
+.button-new-balls {
+  height: var(--tap); padding: 0 18px; border: 0; border-radius: 22px;
+  background: var(--pitch); color: #fff; font: 700 14px var(--font-text); cursor: pointer;
+  box-shadow: 0 4px 12px rgb(15 23 42 / .18);
+}
+.feed-fresh { animation: slide-in var(--t-med) var(--ease-out); }
+@keyframes slide-in { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .feed-fresh { animation: none; }
+}

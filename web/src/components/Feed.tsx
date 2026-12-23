@@ -2,12 +2,16 @@ import { overLabel, type FeedItem } from "../match";
 import { BallBadge } from "./BallBadge";
 
 /** Ball by ball, newest first, with where overs, innings and matches end. */
-export function Feed({ items }: { items: FeedItem[] }) {
+export function Feed({ items, freshAfter = Infinity }: { items: FeedItem[]; freshAfter?: number }) {
   if (items.length === 0) return <p className="feed-waiting">Waiting for the first ball…</p>;
 
   return (
     <ul className="feed" aria-label="Ball by ball, newest first">
-      {items.map((item) => <li key={item.key} className={`feed-${item.kind}`}><Row item={item} /></li>)}
+      {items.map((item) => {
+        // Balls that arrive while watching slide in; the ones loaded with the page don't.
+        const fresh = item.kind === "ball" && item.ball.seq > freshAfter;
+        return <li key={item.key} className={`feed-${item.kind}${fresh ? " feed-fresh" : ""}`}><Row item={item} /></li>;
+      })}
     </ul>
   );
 }
