@@ -73,12 +73,12 @@ The app runs on Render, from [render.yaml](render.yaml), with Postgres on Aiven.
 
 ### AI providers
 
-Chat moderation and ball commentary ask Gemini first, then Groq, then OpenRouter. A provider whose key is not set is skipped. One that fails or times out (3 seconds) passes the request to the next, and one that reports its quota is used up is skipped for 10 minutes. If no provider answers, chat uses the word filter alone and commentary uses a line built from the ball.
+Chat moderation and ball commentary ask Gemini first, then Groq, then OpenRouter. A provider whose key is not set is skipped. One that fails or times out (6 seconds) passes the request to the next, and one that reports its quota is used up is skipped for 10 minutes. If no provider answers, chat uses the word filter alone and commentary uses a line built from the ball.
 
 | Key | Model, unless overridden |
 | --- | --- |
 | `GEMINI_API_KEY` | `GEMINI_MODEL`, default `gemini-3.5-flash-lite` |
-| `GROQ_API_KEY` | `GROQ_MODEL`, default `llama-3.1-8b-instant` |
+| `GROQ_API_KEY` | `GROQ_MODEL`, default `openai/gpt-oss-20b` |
 | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL`, default `google/gemma-4-26b-a4b-it:free` |
 
 On free tiers, providers may keep what is sent to them and use it to improve their products. That means chat messages and ball details, so don't put personal information in chat.

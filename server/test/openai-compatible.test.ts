@@ -68,3 +68,24 @@ test("a slow reply is abandoned after the timeout", async () => {
   const generate = createOpenAiCompatible({ ...options, fetch: slow, timeoutMs: 20 });
   await expect(generate(request)).rejects.toThrow(AiError);
 });
+
+test("a reasoning model gets its extra fields, and room for its reasoning on top of the answer", async () => {
+  const fetch = fakeApi(reply({ role: "assistant", content: "ALLOW" }));
+  const generate = createOpenAiCompatible({
+    ...options,
+    fetch,
+    extraBody: { reasoning_effort: "low", include_reasoning: false },
+    extraOutputTokens: 400,
+  });
+  await generate(request);
+  const body = JSON.parse(String(fetch.mock.calls[0]![1]!.body));
+  expect(body).toMatchObject({ reasoning_effort: "low", include_reasoning: false, max_completion_tokens: 464 });
+});
+
+test("the provider's own error message is kept, cut to 200 characters", async () => {
+  const message = `The model \`old-model\` does not exist. ${"x".repeat(300)}`;
+  const fetch = fakeApi({ error: { message, type: "invalid_request_error" } }, 404);
+  const failure = createOpenAiCompatible({ ...options, fetch })(request);
+  await expect(failure).rejects.toThrow("Groq answered HTTP 404: The model `old-model` does not exist.");
+  await expect(failure).rejects.toSatisfy((error: Error) => error.message.length < 260);
+});

@@ -1,4 +1,4 @@
-import { AiError, type Generate } from "./generate.js";
+import { AiError, httpError, type Generate } from "./generate.js";
 
 export interface GeminiOptions {
   apiKey: string;
@@ -33,7 +33,7 @@ export function createGemini({
     } catch (error) {
       throw new AiError(`Gemini could not be reached: ${(error as Error).message}`);
     }
-    if (!res.ok) throw new AiError(`Gemini answered HTTP ${res.status}`, res.status);
+    if (!res.ok) throw await httpError("Gemini", res);
 
     const body = await res.json();
     const candidate = body.candidates?.[0];

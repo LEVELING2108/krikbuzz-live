@@ -68,6 +68,13 @@ test.each([
   await expect(geminiModerator({ ...options, fetch })("hello")).rejects.toThrow();
 });
 
+test("Gemini's own error message is kept", async () => {
+  const fetch = fakeGemini({ error: { message: "API key not valid. Please pass a valid API key." } }, 400);
+  await expect(geminiModerator({ ...options, fetch })("hello")).rejects.toThrow(
+    "Gemini answered HTTP 400: API key not valid.",
+  );
+});
+
 test("a slow reply is abandoned after the timeout", async () => {
   const slow = vi.fn(
     (_url: string | URL | Request, init?: RequestInit) =>

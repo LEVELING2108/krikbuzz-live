@@ -72,3 +72,9 @@ test("other failures do not pause a provider", async () => {
   await chain(request);
   expect(first.generate).toHaveBeenCalledTimes(2);
 });
+
+test("a failure is logged with how long the provider took", async () => {
+  const log = vi.mocked(console.error);
+  await createChain([provider("slowpoke", new Error("timed out")), provider("second", { text: "ok" })])(request);
+  expect(log).toHaveBeenCalledWith(expect.stringMatching(/^slowpoke did not answer after \d+ ms/), "timed out");
+});

@@ -70,7 +70,10 @@ export function createCommentator(
         timeoutMs,
       );
       if ("refused" in reply) return fallback;
-      return checkedLine(reply.text, facts.runs) ?? fallback;
+      const line = checkedLine(reply.text, facts.runs);
+      if (line) return line;
+      console.warn("AI commentary line was rejected, so the template was used:", JSON.stringify(reply.text.slice(0, 300)));
+      return fallback;
     } catch (error) {
       console.error("AI commentary failed, so the template was used:", (error as Error).message);
       return fallback;
