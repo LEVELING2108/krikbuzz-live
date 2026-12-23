@@ -6,6 +6,21 @@ type BallFacts = Pick<Ball, "batter" | "bowler" | "runs" | "extraType" | "wicket
 
 const runsOffBat: Record<number, string> = { 0: "no run", 1: "a single", 4: "FOUR!", 6: "SIX!" };
 
+/** What a ball did, in plain words, for the AI to describe. */
+export function resultOf({ runs, extraType, wicket }: BallFacts): string {
+  if (wicket) return "OUT, the batter is dismissed";
+  switch (extraType) {
+    case "wide":
+    case "no-ball":
+      return runs === 1 ? `a ${extraType}, 1 run` : `a ${extraType}, ${runs} runs in all`;
+    case "bye":
+    case "leg-bye":
+      return runs === 1 ? `1 ${extraType}` : `${runs} ${extraType}s`;
+    default:
+      return { 0: "no run (a dot ball)", 1: "a single", 4: "a FOUR", 6: "a SIX" }[runs] ?? `${runs} runs`;
+  }
+}
+
 /** A commentary line built from the ball alone, used whenever the AI line is not available. */
 export function templateLine({ batter, bowler, runs, extraType, wicket }: BallFacts): string {
   if (wicket) return `OUT! ${bowler} gets ${batter}.`;
@@ -31,11 +46,10 @@ export function templateLine({ batter, bowler, runs, extraType, wicket }: BallFa
 
 const INSTRUCTION = `You are a lively cricket commentator. Write one sentence of commentary, at most
 25 words, about the single ball described in the JSON input. Use only the facts given: the
-bowler, the batter, the runs it added, any extra and whether it was a wicket. Describe only what
-happened: do not say what did not happen, such as "no extras" or "no wicket", and do not invent
-details such as edges, fielders, the keeper or how the over went. Write any number as digits. Do
-not mention the score, totals, overs, records or anything else that is not in the facts. Plain
-text only.`;
+bowler, the batter, the runs the ball added and its result, plus the extra or the wicket when there
+is one. Describe only what happened, and do not invent details such as edges, fielders, the keeper
+or how the over went. Write any number as digits. Do not mention the score, totals, overs, records
+or anything else that is not in the facts. Plain text only.`;
 
 const MAX_LENGTH = 200;
 
@@ -60,12 +74,14 @@ export function createCommentator(
     const fallback = templateLine(ball);
     if (!ai || !budget.take(0).allowed) return fallback;
 
+    // Only what happened: a "none" extra or a false wicket gets echoed back as "no extras".
     const facts = {
       bowler: ball.bowler,
       batter: ball.batter,
       runs: ball.runs,
-      extra: ball.extraType,
-      wicket: ball.wicket,
+      result: resultOf(ball),
+      ...(ball.extraType !== "none" && { extra: ball.extraType }),
+      ...(ball.wicket && { wicket: true }),
     };
     try {
       const reply = await withTimeout(
@@ -87,12 +103,14 @@ export function createCommentator(
 const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const NUMBER_WORDS = new RegExp(`\\b(${NUMBERS.join("|")})\\b`, "g");
 
-/** The AI's line if it is one short line whose numbers, in digits or words, all come from the facts, otherwise null. */
+/** The AI's line if it is one short line whose numbers, in digits or words, all come from the facts,
+ * and that does not call a scoring ball a dot ball, otherwise null. */
 function checkedLine(text: string, runs: number): string | null {
   const line = text.trim().replace(/^["']|["']$/g, "").trim();
   if (!line || line.length > MAX_LENGTH || /\n/.test(line)) return null;
   const digits = (line.match(/\d+/g) ?? []).map(Number);
   const words = (line.toLowerCase().match(NUMBER_WORDS) ?? []).map((word) => NUMBERS.indexOf(word));
+  if (runs > 0 && /\b(dot ball|maiden)\b/i.test(line)) return null;
   return [...digits, ...words].every((number) => number === runs) ? line : null;
 }
 

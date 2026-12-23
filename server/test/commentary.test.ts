@@ -50,22 +50,23 @@ test("the AI line is used when it is a single line built from the facts", async 
   expect(await commentate(four)).toBe("Thornton strays onto the pads and Mehta clips it away for 4!");
 });
 
-test("the AI is given this ball's facts and nothing else", async () => {
-  const ai = fakeAi("Mehta drives for four.");
-  await createCommentator(ai.generate)(four);
-  expect(JSON.parse(ai.calls[0]!.input)).toEqual({
-    bowler: "Max Thornton",
-    batter: "Aarav Mehta",
-    runs: 4,
-    extra: "none",
-    wicket: false,
-  });
+test.each([
+  [ball(4), { runs: 4, result: "a FOUR" }],
+  [ball(0), { runs: 0, result: "no run (a dot ball)" }],
+  [ball(0, "none", true), { runs: 0, result: "OUT, the batter is dismissed", wicket: true }],
+  [ball(2, "wide"), { runs: 2, result: "a wide, 2 runs in all", extra: "wide" }],
+  [ball(2, "leg-bye"), { runs: 2, result: "2 leg-byes", extra: "leg-bye" }],
+])("the AI is given only what happened on %o", async (delivery, facts) => {
+  const ai = fakeAi("Mehta drives.");
+  await createCommentator(ai.generate)(delivery);
+  expect(JSON.parse(ai.calls[0]!.input)).toEqual({ bowler: "Max Thornton", batter: "Aarav Mehta", ...facts });
   expect(ai.calls[0]!.instruction).toMatch(/only/i);
 });
 
 test.each([
   ["a number that is not in the facts", "Mehta hits 4, his 3rd boundary today!"],
   ["a number in words that is not in the facts", "Mehta takes five off it!"],
+  ["a dot ball on a ball that scored runs", "A dot ball from Thornton, Mehta pushes it for 4."],
   ["more than one line", "Four!\nWhat a shot."],
   ["an empty reply", "   "],
   ["a reply that is far too long", `Mehta ${"really ".repeat(40)}hits it`],
