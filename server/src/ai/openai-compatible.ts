@@ -1,4 +1,4 @@
-import { AiError, type Generate } from "./generate.js";
+import { AiError, httpError, type Generate } from "./generate.js";
 
 export interface OpenAiCompatibleOptions {
   /** Used in error messages, such as "Groq". */
@@ -7,6 +7,10 @@ export interface OpenAiCompatibleOptions {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** Extra request fields this provider or model needs, such as a reasoning setting. */
+  extraBody?: Record<string, unknown>;
+  /** Added to every output limit, for models whose hidden reasoning counts towards it. */
+  extraOutputTokens?: number;
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
 }
@@ -20,6 +24,8 @@ export function createOpenAiCompatible({
   baseUrl,
   apiKey,
   model,
+  extraBody = {},
+  extraOutputTokens = 0,
   fetch = globalThis.fetch,
   timeoutMs = 3000,
 }: OpenAiCompatibleOptions): Generate {
@@ -37,14 +43,15 @@ export function createOpenAiCompatible({
             { role: "system", content: instruction },
             { role: "user", content: input },
           ],
-          max_completion_tokens: maxOutputTokens,
+          max_completion_tokens: maxOutputTokens + extraOutputTokens,
+          ...extraBody,
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       throw new AiError(`${name} could not be reached: ${(error as Error).message}`);
     }
-    if (!res.ok) throw new AiError(`${name} answered HTTP ${res.status}`, res.status);
+    if (!res.ok) throw await httpError(name, res);
 
     const choice = (await res.json()).choices?.[0];
     if (choice?.finish_reason === "content_filter" || choice?.message?.refusal) return { refused: true };

@@ -20,12 +20,14 @@ export function createChain(
   return async (request) => {
     for (const { name, generate } of providers) {
       if (now() < (pausedUntil.get(name) ?? 0)) continue;
+      const started = now();
       try {
         return await generate(request);
       } catch (error) {
         // A full quota will not clear in seconds: stop asking this provider for a while.
         if (error instanceof AiError && error.status === 429) pausedUntil.set(name, now() + QUOTA_PAUSE_MS);
-        console.error(`${name} did not answer, so the next provider was tried:`, (error as Error).message);
+        const took = now() - started;
+        console.error(`${name} did not answer after ${took} ms, so the next provider was tried:`, (error as Error).message);
       }
     }
     throw new AiError("No AI provider answered");

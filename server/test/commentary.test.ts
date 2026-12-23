@@ -68,8 +68,12 @@ test.each([
   ["more than one line", "Four!\nWhat a shot."],
   ["an empty reply", "   "],
   ["a reply that is far too long", `Mehta ${"really ".repeat(40)}hits it`],
-])("the template is used when the AI line has %s", async (_label, reply) => {
+])("the template is used when the AI line has %s, and the line is logged", async (_label, reply) => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
   expect(await createCommentator(fakeAi(reply).generate)(four)).toBe(templateLine(four));
+  expect(log).toHaveBeenCalledOnce();
+  expect(log.mock.calls[0]![0]).toMatch(/AI commentary line was rejected/);
+  log.mockRestore();
 });
 
 test.each([

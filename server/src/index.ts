@@ -14,16 +14,26 @@ if (jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 chara
 // uses the word filter alone and commentary uses the template.
 const env = process.env;
 const providers: Provider[] = [];
+// Generous, because thinking models can take a few seconds. Commentary never delays the feed.
+const timeoutMs = 6000;
 if (env.GEMINI_API_KEY) {
   const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-  providers.push({ name: "Gemini", generate: createGemini({ apiKey: env.GEMINI_API_KEY, model }) });
+  providers.push({ name: "Gemini", generate: createGemini({ apiKey: env.GEMINI_API_KEY, model, timeoutMs }) });
 }
 if (env.GROQ_API_KEY) {
+  const model = env.GROQ_MODEL || "openai/gpt-oss-20b";
+  // GPT-OSS models reason before answering, and the reasoning counts towards the output limit:
+  // keep it short, leave it out of the reply, and give it room.
+  const reasoning = model.startsWith("openai/gpt-oss")
+    ? { extraBody: { reasoning_effort: "low", include_reasoning: false }, extraOutputTokens: 400 }
+    : {};
   const generate = createOpenAiCompatible({
     name: "Groq",
     baseUrl: "https://api.groq.com/openai/v1",
     apiKey: env.GROQ_API_KEY,
-    model: env.GROQ_MODEL || "llama-3.1-8b-instant",
+    model,
+    timeoutMs,
+    ...reasoning,
   });
   providers.push({ name: "Groq", generate });
 }
@@ -33,14 +43,15 @@ if (env.OPENROUTER_API_KEY) {
     baseUrl: "https://openrouter.ai/api/v1",
     apiKey: env.OPENROUTER_API_KEY,
     model: env.OPENROUTER_MODEL || "google/gemma-4-26b-a4b-it:free",
+    timeoutMs,
   });
   providers.push({ name: "OpenRouter", generate });
 }
 
 const ai = providers.length > 0 ? createChain(providers) : null;
 const moderator = createModerator(ai ? aiModerator(ai) : null);
-// Each provider gives up after 3 seconds, so this leaves time for all three.
-const commentate = createCommentator(ai, { timeoutMs: 10_000 });
+// Each provider gives up after 6 seconds, so this leaves time for all three.
+const commentate = createCommentator(ai, { timeoutMs: 20_000 });
 if (ai) console.log(`AI providers, in order: ${providers.map((p) => p.name).join(", ")}`);
 else console.warn("No AI key is set: AI features use their fallbacks");
 
