@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { AppDeps } from "../app.js";
+import { withTimeout } from "../ai/timeout.js";
 import { requireAuth } from "../auth/middleware.js";
 import type { User } from "../auth/users.js";
 import { RateLimiter } from "../chat/rate-limit.js";
@@ -30,7 +31,7 @@ function checkedAnswer(text: string, facts: object): string | null {
   return numbersIn(answer).every((number) => known.has(number)) ? answer : null;
 }
 
-export function askRoutes({ pool, jwtSecret, ai }: AppDeps): Router {
+export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs }: AppDeps): Router {
   const router = Router({ mergeParams: true });
   // Each question uses the AI, so fans share its free quota fairly.
   const limiter = new RateLimiter(5, 60_000);
@@ -69,11 +70,10 @@ export function askRoutes({ pool, jwtSecret, ai }: AppDeps): Router {
     const facts = matchFacts(match, balls);
     let reply;
     try {
-      reply = await ai({
-        instruction: INSTRUCTION,
-        input: JSON.stringify({ facts, question }),
-        maxOutputTokens: 150,
-      });
+      reply = await withTimeout(
+        ai({ instruction: INSTRUCTION, input: JSON.stringify({ facts, question }), maxOutputTokens: 150 }),
+        askTimeoutMs,
+      );
     } catch (error) {
       console.error("Ask the match failed:", (error as Error).message);
       res.status(503).json({ error: "Ask the match is unavailable right now" });

@@ -17,6 +17,8 @@ export interface AppDeps {
   moderator: Moderator;
   /** Answers "Ask the match" questions, or null when no AI is set up. */
   ai: Generate | null;
+  /** How long "Ask the match" waits for the AI before telling the fan to try later. */
+  askTimeoutMs: number;
   /** Sends a message to every fan watching a match. */
   publish: (matchId: string, message: { type: string; [field: string]: unknown }) => void;
 }
@@ -32,10 +34,11 @@ export function createApp({
   simulator,
   moderator = createModerator(null),
   ai = null,
+  askTimeoutMs = 10_000,
   publish = () => {},
   webDir = null,
 }: AppOptions) {
-  const deps = { pool, jwtSecret, simulator, moderator, ai, publish };
+  const deps = { pool, jwtSecret, simulator, moderator, ai, askTimeoutMs, publish };
   const app = express();
 
   app.use(express.json());
