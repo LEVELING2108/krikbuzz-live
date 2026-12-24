@@ -15,7 +15,9 @@
     "migrate": "tsx --env-file-if-exists=../.env src/db/run-migrations.ts",
     "migrate:prod": "node dist/db/run-migrations.js",
     "seed": "tsx --env-file-if-exists=../.env src/db/run-seed.ts",
-    "seed:prod": "node dist/db/run-seed.js"
+    "seed:prod": "node dist/db/run-seed.js",
+    "load-test": "tsx scripts/load-test.ts",
+    "reconnect-test": "tsx scripts/reconnect-test.ts"
   },
   "dependencies": {
     "express": "^5.3.0",
