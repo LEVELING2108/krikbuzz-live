@@ -109,7 +109,10 @@ export function createLiveServer({
     for (const balls of ready) await sendBatch(balls);
   }
 
-  async function sendBatch(balls: Ball[]) {
+  async function sendBatch(waitingBalls: Ball[]) {
+    // Balls join the queue once their template is stored, and the database doesn't always finish
+    // those writes in order, so the AI gets them sorted, as they were bowled.
+    const balls = [...waitingBalls].sort((a, b) => a.seq - b.seq);
     const lines = await commentateBatch!(balls);
     for (const ball of balls) {
       const line = lines.get(ball.seq);
