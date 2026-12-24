@@ -126,6 +126,34 @@ cd server
 npm test
 ```
 
+## Realtime proof on the live link
+
+Two scripts check the brief's M3 against the live link. They need no login and write nothing.
+
+```sh
+cd server
+npm run load-test -- --url https://krikbuzz-live-94js.onrender.com --clients 50 --seconds 120 --clock-offset-ms <ms>
+npm run reconnect-test -- --url https://krikbuzz-live-94js.onrender.com --rounds 10
+```
+
+**Load test.** 50 fans open their live connections at once and follow the `demo` match. Every ball each fan receives is timed from when the database stored it (`createdAt`) to when it arrived. The script fails the run if any fan misses a ball, gets one twice or gets them out of order, or if any ball takes 1 second or more.
+
+- Balls stored once all 50 fans are connected are timed against the 1 second limit.
+- A ball stored while fans are still connecting reaches the later ones as a missed ball, so it is checked for order but not timed. Opening 50 secure connections from one computer takes about 0.6 s; an earlier version timed these balls too, and every late delivery it found (144 of them, over 6 runs) went to a fan whose connection opened only after the ball was stored. No fan that was already connected got a ball late.
+- The delays compare this computer's clock with the database's, so `--clock-offset-ms` takes off how far this computer's clock is ahead. It was measured before each run from the server's `Date` header, and agreed with `w32tm /stripchart /computer:time.windows.com`.
+
+Results on 24 Dec, 3 runs of 2 minutes:
+
+| Run | Deliveries timed | Median | 95th percentile | Max | Missed or out of order |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2,050 | 126 ms | 204 ms | 454 ms | 0 |
+| 2 | 2,050 | 92 ms | 151 ms | 296 ms | 0 |
+| 3 | 2,050 | 103 ms | 209 ms | 378 ms | 0 |
+
+Sending one ball to all 50 fans took a median of 9 to 10 ms from the first fan to the last.
+
+**Reconnect test.** Each round connects and waits for a live ball, drops the connection, waits until at least 3 balls have been missed, then reconnects with `since` set to the last ball it had. It passes if the missed balls arrive, in order, before the live ones. Result on 24 Dec: 10 of 10 rounds passed.
+
 ## Deploy
 
 The app runs on Render, from [render.yaml](render.yaml), with Postgres on Aiven. Render builds `main` after CI passes, and applies new migrations each time the server starts.
