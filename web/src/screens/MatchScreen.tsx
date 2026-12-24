@@ -12,7 +12,7 @@ import { Scoreboard } from "../components/Scoreboard";
 import { ErrorState } from "../components/States";
 import { TabBar } from "../components/TabBar";
 import { connectLive, type LiveState } from "../live";
-import { announcement, feedItems, matchView, type Ball } from "../match";
+import { announcement, feedItems, matchView, recentBalls, type Ball } from "../match";
 import { useTitle } from "../title";
 import type { ChatMessage, LeaderboardRow, Match } from "../types";
 
@@ -73,13 +73,13 @@ export function MatchScreen() {
 
   useEffect(() => void load(), [load]);
 
-  /** Adds balls that aren't shown yet, in order. */
+  /** Adds balls that aren't shown yet, in order, keeping only the current and previous match. */
   const add = useCallback((more: Ball[]) => {
     setState((now) => {
       if (now.kind !== "ready") return now;
       const seen = new Set(now.balls.map((ball) => ball.seq));
       const fresh = more.filter((ball) => !seen.has(ball.seq));
-      return fresh.length ? { ...now, balls: [...now.balls, ...fresh].sort((a, b) => a.seq - b.seq) } : now;
+      return fresh.length ? { ...now, balls: recentBalls([...now.balls, ...fresh].sort((a, b) => a.seq - b.seq)) } : now;
     });
   }, []);
 

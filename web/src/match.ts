@@ -69,6 +69,17 @@ function byInnings(balls: Ball[]): [number, Ball[]][] {
   return [...groups.entries()].sort(([a], [b]) => a - b);
 }
 
+/**
+ * The balls of the match being played and the match before it, the same ones the first load
+ * fetches, so a page left open does not keep every ball forever. Innings 1 and 2 are one match,
+ * 3 and 4 the next, and so on.
+ */
+export function recentBalls(balls: Ball[]): Ball[] {
+  const latest = balls.reduce((most, ball) => Math.max(most, ball.innings), 0);
+  const firstKept = latest - ((latest + 1) % 2) - 2;
+  return balls.filter((ball) => ball.innings >= firstKept);
+}
+
 /** How a match ended, from its two innings, such as "India won by 7 runs". */
 function resultText(teams: Teams, first: number, batFirst: Total, chase: Total): string {
   if (chase.runs > batFirst.runs) {
