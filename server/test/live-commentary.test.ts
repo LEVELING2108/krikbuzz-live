@@ -33,7 +33,7 @@ type BatchCommentate = (balls: Ball[]) => Promise<Map<number, string>>;
 async function listen(
   commentate: (ball: Ball) => Promise<string>,
   intervalMs?: number,
-  batch?: { commentateBatch: BatchCommentate; batchSize?: number },
+  batch?: { commentateBatch: BatchCommentate; batchSize?: number; random?: () => number },
 ) {
   live = createLiveServer({ pool: db.pool, jwtSecret: "unused", commentate, intervalMs, ...batch });
   await new Promise<void>((resolve) => live.server.listen(0, "127.0.0.1", resolve));
@@ -133,7 +133,8 @@ test("when a new innings starts, the last innings' unwatched balls are sent for 
     });
   }
   const commentateBatch = fakeBatch();
-  await listen(vi.fn(), undefined, { commentateBatch });
+  // Every ball a dot ball: a random wide or no-ball would not end the innings.
+  await listen(vi.fn(), undefined, { commentateBatch, random: () => 0 });
   const last = await live.simulator.step();
   expect(last.innings).toBe(1);
   expect(commentateBatch).not.toHaveBeenCalled();
