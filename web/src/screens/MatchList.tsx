@@ -4,6 +4,7 @@ import { api } from "../api";
 import { Header } from "../components/Header";
 import { EmptyState, ErrorState } from "../components/States";
 import { StatusPill, statusWord } from "../components/StatusPill";
+import { useTitle } from "../title";
 import { battingTeam, type Match } from "../types";
 
 // The score on a card is refreshed this often while the page is in view. A live connection would
@@ -13,6 +14,7 @@ const REFRESH_MS = 15_000;
 type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; matches: Match[] };
 
 export function MatchList() {
+  useTitle("Matches");
   const [state, setState] = useState<State>({ kind: "loading" });
 
   const load = useCallback(async (quietly = false) => {

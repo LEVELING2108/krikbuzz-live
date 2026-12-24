@@ -5,8 +5,10 @@ import { safeNext, useAuth } from "../auth";
 import { Field } from "../components/Field";
 import { FormAlert } from "../components/FormAlert";
 import { Logo } from "../components/Logo";
+import { useTitle } from "../title";
 
 export function LogIn() {
+  useTitle("Log in");
   const { login } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();

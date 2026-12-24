@@ -5,6 +5,7 @@ import { safeNext, useAuth } from "../auth";
 import { Field } from "../components/Field";
 import { FormAlert } from "../components/FormAlert";
 import { Logo } from "../components/Logo";
+import { useTitle } from "../title";
 
 type Fields = { name: string; email: string; password: string };
 type Errors = Partial<Record<keyof Fields, string>>;
@@ -30,6 +31,7 @@ const fieldOf = (message: string) =>
   (Object.keys(MESSAGES) as (keyof Fields)[]).find((field) => MESSAGES[field] === message);
 
 export function SignUp() {
+  useTitle("Sign up");
   const { signup } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();

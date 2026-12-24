@@ -72,3 +72,10 @@ test("a failed load says so, and Retry loads again", async () => {
   expect(await screen.findByRole("link", { name: /India v Australia, live/ })).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+test("the tab's title says this is the match list", async () => {
+  fakeApi({ status: 200, body: { matches: [demo(1)] } });
+  open();
+  await screen.findByRole("heading", { name: "Matches" });
+  expect(document.title).toBe("Matches · Krikbuzz Live");
+});
