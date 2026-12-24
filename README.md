@@ -4,6 +4,74 @@ Live cricket match centre: ball-by-ball updates, over predictions, a leaderboard
 
 Live: https://krikbuzz-live-94js.onrender.com (health check at [`/api/health`](https://krikbuzz-live-94js.onrender.com/api/health))
 
+How it is built: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Test logins
+
+On the live link, the match, the feed and the scoreboard need no login. These accounts are for
+trying the rest; you can also sign up as a new fan.
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@example.com` | `KrikbuzzAdmin-2026` |
+| Fan | `fan1@example.com` | `KrikbuzzFan-2026` |
+| Fan | `fan2@example.com` | `KrikbuzzFan-2026` |
+
+An admin can bowl an extra ball from the match screen but cannot predict; there is no way to stop
+the `demo` match.
+
+## Feature status
+
+| Requirement | Status | Where to see it |
+| --- | --- | --- |
+| M1 Auth and roles | Done | Sign up, log in; `POST /api/matches/demo/simulate` answers 403 to a fan |
+| M2 Live feed | Done | Every ball stored with a `seq`; scoreboard with runs, wickets, overs (legal balls only) and run rate |
+| M3 Realtime | Done | WebSocket fan-out, and replay from `since` on reconnect; see Realtime proof below |
+| M4 Predictions | Done | Predict tab: locked when the over starts, one per over, 10 or 3 points, live leaderboard |
+| M5 Fan chat | Done | Chat tab: realtime, 5 messages per 10 seconds, AI moderation (422) |
+| M6 AI | Done | AI commentary for every ball, checked against the ball; Ask tab answers from computed facts and refuses the rest |
+| M7 Product quality | Done | Mobile first; loading, empty and error states; keyboard and screen-reader support, with key moments read out |
+| G1 Two instances with Redis | Not built | |
+| G2 AI innings summary | Not built | |
+| Bonus | Not built | |
+
+Interpretation: the brief scores 3 points for "the next one" bucket. We give 3 for either bucket
+next to the right one (for `6-10`, both `0-5` and `11+`).
+
+## AI usage log
+
+**Tools.** Claude Code (Anthropic's Claude, in VS Code) wrote most of the code, the tests and the
+pull request descriptions. Inside the app, Gemini, Groq, OpenRouter and Cloudflare Workers AI write
+the commentary, moderate chat and answer Ask the match.
+
+**How I worked with it.** Every change started as a plan that I read and approved before any file
+changed. The code was written test first: a failing test, then the code to pass it. Each change
+went through its own pull request with CI, and I reviewed and merged every one. I checked each
+deploy on the live link, on my phone as well as a desktop browser.
+
+**Where I checked it and changed course.**
+
+- The Predict tab froze while scrolling up on my phone. I reported it; the cause was the scoreboard
+  folding and unfolding in a loop as the page height changed, and the fix only folds it when there
+  is room to.
+- I noticed balls coming too fast. We went back to the brief ("at least one ball every 3 seconds")
+  and set 2.9 s, so that a timer firing late still stays under 3 s; live gaps measured 2.8 to 3.0 s.
+- Reading live commentary showed the AI inventing details the ball data doesn't have ("overcast",
+  "full-length", "down the ground"). Each line is now checked against its ball, and a line that
+  fails is replaced by one built from the ball.
+- The first load test failed. Instead of changing the server, we recorded when each fan connected:
+  every late delivery went to a fan that connected after the ball was stored, so the test now
+  times balls once all fans are connected and checks the rest for order (see Realtime proof).
+
+**Decisions I made, not the AI.** Keeping to the brief's names and values exactly; 10-over innings
+with no pauses between innings or matches; reading "the next one" bucket as either neighbour;
+using only free tiers; keeping the design files out of the public repo.
+
+**What the AI in the app is allowed to do.** It never decides a number: scores and facts are
+computed in code, AI lines are checked against the data, and when the AI fails or is out of quota
+the app falls back to built lines (commentary), the word filter (chat) or an "unavailable"
+message (Ask).
+
 ## Run locally
 
 Needs Node.js 22.12 or newer and Docker.
@@ -89,7 +157,7 @@ Every ball gets an AI commentary line, and the feed never waits for one:
 - While at least one fan has the match open, each ball goes to the AI as it is bowled (up to 30 a minute).
 - A ball nobody is watching first gets a line built from the ball. When its innings ends, one AI call writes the lines for all such balls of the innings at once, and they replace the built lines. That is about 500 AI calls a day instead of one per ball, about 30,000, which no free quota covers. Batches ask Gemini first, then Cloudflare, Groq and OpenRouter, with 30 seconds each.
 - A watched ball whose AI line failed joins the next batch.
-- Every AI line is checked before it is used. It must name no player but the ball's batter and bowler, use only the ball's own numbers, and make no claim the ball data can't support (free hits, milestones, partnerships, what came before or after). A line that fails keeps the built line.
+- Every AI line is checked before it is used. It must name no player but the ball's batter and bowler, use only the ball's own numbers, and make no claim the ball data can't support (free hits, milestones, partnerships, what came before or after, and details the data never has: conditions, the delivery, the shot, the field or how a batter got out). A line that fails keeps the built line.
 - If no provider answers, for example when every free quota is used up, the built line stays. Balls bowled just before a restart keep it too, because their innings' batch is lost.
 
 On free tiers, providers may keep what is sent to them and use it to improve their products. That means chat messages and ball details, so don't put personal information in chat.
