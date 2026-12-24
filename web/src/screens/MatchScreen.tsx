@@ -25,6 +25,8 @@ const TYPING = new Set(["Chat", "Ask"]);
 const SHORT_SCREEN = "(max-height: 640px)";
 // Past this much scrolling the scoreboard folds to one line.
 const COMPACT_AFTER_PX = 40;
+// The folded scoreboard's height: --scoreboard-compact-h in styles/tokens.css.
+const COMPACT_BOARD_PX = 48;
 
 type State =
   | { kind: "loading" }
@@ -48,6 +50,7 @@ export function MatchScreen() {
   // Chat messages sent live since the screen opened, kept while another tab is open.
   const [chats, setChats] = useState<ChatMessage[]>([]);
   const body = useRef<HTMLElement>(null);
+  const board = useRef<HTMLElement>(null);
   // Read by the live handlers, which must not reconnect each time the user scrolls.
   const scrolled = useRef(false);
 
@@ -110,10 +113,17 @@ export function MatchScreen() {
   }, [id, since, add, fillIn]);
 
   const onScroll = (event: UIEvent<HTMLElement>) => {
-    const away = event.currentTarget.scrollTop > COMPACT_AFTER_PX;
+    const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+    const away = scrollTop > COMPACT_AFTER_PX;
     scrolled.current = away;
-    setCompact(away);
     if (!away) setUnseen(false);
+    // Folding frees the difference between the full and folded scoreboard. If that much room makes
+    // the section fit, the browser jumps back to the top, which unfolds it, and the section no
+    // longer fits: the screen would flip back and forth for as long as the finger moves. So fold
+    // only when there is still something to scroll afterwards.
+    const freed = (board.current?.offsetHeight ?? 0) - COMPACT_BOARD_PX;
+    const roomToFold = scrollHeight - clientHeight - freed > COMPACT_AFTER_PX;
+    setCompact((folded) => away && (folded || roomToFold));
   };
 
   const toTop = () => {
@@ -134,20 +144,21 @@ export function MatchScreen() {
       )}
       {state.kind === "ready" && (
         <Ready match={state.match} balls={state.balls} since={state.since} live={live} compact={compact}
-          body={body} onScroll={onScroll} unseen={unseen} onTop={toTop} scored={scored} standings={standings} chats={chats} />
+          body={body} board={board} onScroll={onScroll} unseen={unseen} onTop={toTop} scored={scored} standings={standings} chats={chats} />
       )}
       <TabBar matchId={id} />
     </div>
   );
 }
 
-function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onTop, scored, standings, chats }: {
+function Ready({ match, balls, since, live, compact, body, board, onScroll, unseen, onTop, scored, standings, chats }: {
   match: Match;
   balls: Ball[];
   since: number;
   live: LiveState;
   compact: boolean;
   body: RefObject<HTMLElement | null>;
+  board: RefObject<HTMLElement | null>;
   onScroll: (event: UIEvent<HTMLElement>) => void;
   unseen: boolean;
   onTop: () => void;
@@ -164,7 +175,7 @@ function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onT
 
   return (
     <>
-      <Scoreboard view={view} compact={compact || (short && TYPING.has(section))} live={live} />
+      <Scoreboard ref={board} view={view} compact={compact || (short && TYPING.has(section))} live={live} />
       <main className="match-body" ref={body} onScroll={onScroll} aria-label={section}>
         <h1 className="visually-hidden">{teams}: {section}</h1>
         {unseen && (

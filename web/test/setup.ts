@@ -5,6 +5,8 @@ import { afterEach, vi } from "vitest";
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  // Pages set the tab title, and nothing else resets it: without this a test can read the last one's.
+  document.title = "";
   vi.unstubAllGlobals();
 });
 
