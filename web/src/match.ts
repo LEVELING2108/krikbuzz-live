@@ -211,3 +211,31 @@ export function feedItems(teams: Teams, balls: Ball[]): FeedItem[] {
   }
   return items.reverse();
 }
+
+/**
+ * What screen readers hear after the latest ball: fours, sixes, wickets, the end of each over, the
+ * innings break and the result, each with the score. Null for any other ball, so a ball every two
+ * seconds doesn't talk over everything else.
+ */
+export function announcement(teams: Teams, balls: Ball[]): string | null {
+  const last = balls.at(-1);
+  if (!last) return null;
+  const view = matchView(teams, balls);
+  const events: string[] = [];
+  const { kind, spoken } = badge(last);
+  if (kind === "wicket") events.push(`Wicket! ${overLabel(last)}, ${last.bowler} to ${last.batter}`);
+  else if (kind === "four" || kind === "six") events.push(`${spoken}, ${overLabel(last)}`);
+  if (isLegal(last) && last.ball === BALLS_PER_OVER) {
+    const runs = balls.filter((b) => b.innings === last.innings && b.over === last.over).reduce((sum, b) => sum + b.runs, 0);
+    events.push(`End of over ${last.over}: ${plural(runs, "run")}`);
+  }
+  const ended = view.label === "Innings break" || view.label === "Match over";
+  if (!events.length && !ended) return null;
+
+  const [runs, wickets] = view.score.split("/");
+  const score = Number(wickets) >= WICKETS_PER_INNINGS ? `${view.battingTeam} ${runs} all out` : `${view.battingTeam} ${runs} for ${wickets}`;
+  const parts = [...events, score];
+  if (view.label === "Innings break") parts.push(`Innings break: ${view.situation}`);
+  if (view.label === "Match over") parts.push(view.situation);
+  return `${parts.join(". ")}.`;
+}

@@ -106,7 +106,7 @@ test("asking too fast says to slow down, and keeps the question", async () => {
   expect(alert).toHaveTextContent("Slow down: at most 5 questions a minute");
   expect(alert).toHaveTextContent("42s");
   expect(box).toHaveValue("How many sixes?");
-  expect(screen.queryByRole("list", { name: "Questions and answers" })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Questions and answers" })).queryAllByRole("listitem")).toHaveLength(0);
 });
 
 test("if the AI is unavailable it says so, and the question can be asked again", async () => {
@@ -145,4 +145,8 @@ test("before any question, it says what it can answer", async () => {
   as("fan");
   await open();
   expect(await screen.findByText(/Ask about this match/)).toBeInTheDocument();
+  // The live region is already there, empty, so screen readers read out the first answer.
+  // The scrolling area has a short name: browsers make it a keyboard stop, and it would read out every answer.
+  expect(screen.getByRole("region", { name: "Ask the match" })).toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Questions and answers" })).toHaveAttribute("aria-live", "polite");
 });

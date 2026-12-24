@@ -105,3 +105,13 @@ test.each([
   await ui.click(screen.getByRole("button", { name: "Log in" }));
   expect(await screen.findByText(page)).toBeInTheDocument();
 });
+
+test("the tab's title says which page this is", () => {
+  open("/login");
+  expect(document.title).toBe("Log in · Krikbuzz Live");
+});
+
+test("the sign up page has its own title", () => {
+  open("/signup");
+  expect(document.title).toBe("Sign up · Krikbuzz Live");
+});

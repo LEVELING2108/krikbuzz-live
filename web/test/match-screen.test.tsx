@@ -236,3 +236,77 @@ test("leaving the match closes the connection", async () => {
   cleanup(); // Unmounts the screen, as leaving it does.
   expect(socket.closed).toBe(true);
 });
+
+/** The quiet live region the Feed reads key moments into, found by what it says. */
+const updates = () => document.querySelector(".feed-announcer");
+
+test("on the Feed, screen readers hear a four as it arrives, but not a single", async () => {
+  await watching();
+  expect(updates()).toHaveAttribute("aria-live", "polite");
+  expect(updates()).toHaveTextContent(/^$/); // The balls already shown are not read out.
+
+  act(() => FakeSocket.last.receive(next(4)));
+  expect(updates()).toHaveTextContent("Four, 1.2. India 18 for 1.");
+
+  act(() => FakeSocket.last.receive({ type: "ball", ...ball(1, 2, 3, 1, "none", false, null) }));
+  expect(updates()).toHaveTextContent("Four, 1.2. India 18 for 1.");
+});
+
+test("on another tab, the Feed's updates are not read out", async () => {
+  fakeApi(list, { status: 200, body: { balls: played } }, { status: 200, body: { messages: [] } });
+  open("/match/demo/chat");
+  await screen.findByRole("region", { name: "Scoreboard" });
+  await acceptSocket();
+  act(() => FakeSocket.last.receive(next(4)));
+  expect(updates()).toBeNull();
+});
+
+test("each section has a heading, a named main area and a tab title, so screen readers know where they are", async () => {
+  fakeApi(list, { status: 200, body: { balls: played } });
+  const ui = open();
+
+  expect(await screen.findByRole("heading", { level: 1, name: "India v Australia: Feed" })).toBeInTheDocument();
+  expect(screen.getByRole("main", { name: "Feed" })).toBeInTheDocument();
+  expect(document.title).toBe("Feed · India v Australia · Krikbuzz Live");
+
+  await ui.click(within(screen.getByRole("navigation", { name: "Match sections" })).getByRole("link", { name: "Leaderboard" }));
+  expect(screen.getByRole("heading", { level: 1, name: "India v Australia: Leaderboard" })).toBeInTheDocument();
+  expect(screen.getByRole("main", { name: "Leaderboard" })).toBeInTheDocument();
+  expect(document.title).toBe("Leaderboard · India v Australia · Krikbuzz Live");
+});
+
+test("an unknown match has its own tab title", async () => {
+  fakeApi({ status: 200, body: { matches: [] } });
+  open("/match/nope");
+  await screen.findByRole("heading", { name: "Match not found" });
+  expect(document.title).toBe("Match not found · Krikbuzz Live");
+});
+
+/** A window this many pixels tall, as far as CSS media queries go. */
+function windowHeight(px: number) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(max-height: 640px)" && px <= 640,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
+test("on a short screen, Chat and Ask fold the scoreboard to one line, to leave room to type", async () => {
+  windowHeight(450);
+  fakeApi(list, { status: 200, body: { balls: played } }, { status: 200, body: { messages: [] } });
+  const ui = open("/match/demo/chat");
+  const board = await screen.findByRole("region", { name: "Scoreboard" });
+  expect(board).toHaveTextContent("India 14/1 · 1.1 ov · RR 12.00");
+  expect(board).not.toHaveTextContent("This over");
+
+  await ui.click(within(screen.getByRole("navigation", { name: "Match sections" })).getByRole("link", { name: "Feed" }));
+  expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("This over");
+});
+
+test("on a tall screen, Chat keeps the full scoreboard", async () => {
+  windowHeight(800);
+  fakeApi(list, { status: 200, body: { balls: played } }, { status: 200, body: { messages: [] } });
+  open("/match/demo/chat");
+  expect(await screen.findByRole("region", { name: "Scoreboard" })).toHaveTextContent("This over");
+});

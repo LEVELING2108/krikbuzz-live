@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
-import { Link, Navigate, Route, Routes, useParams } from "react-router";
+import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { Ask } from "../components/Ask";
@@ -12,11 +12,17 @@ import { Scoreboard } from "../components/Scoreboard";
 import { ErrorState } from "../components/States";
 import { TabBar } from "../components/TabBar";
 import { connectLive, type LiveState } from "../live";
-import { feedItems, matchView, type Ball } from "../match";
+import { announcement, feedItems, matchView, type Ball } from "../match";
+import { useTitle } from "../title";
 import type { ChatMessage, LeaderboardRow, Match } from "../types";
 
 // Live chat messages kept on top of the history the Chat tab loads.
 const CHAT_KEPT = 200;
+// Each section's name, by the last part of its address.
+const SECTIONS: Record<string, string> = { predict: "Predict", leaderboard: "Leaderboard", chat: "Chat", ask: "Ask" };
+// Sections with a box to type in. On a screen this short they fold the scoreboard, to leave room for it.
+const TYPING = new Set(["Chat", "Ask"]);
+const SHORT_SCREEN = "(max-height: 640px)";
 // Past this much scrolling the scoreboard folds to one line.
 const COMPACT_AFTER_PX = 40;
 
@@ -117,17 +123,7 @@ export function MatchScreen() {
     setUnseen(false);
   };
 
-  if (state.kind === "missing") {
-    return (
-      <div className="match">
-        <Header back />
-        <main className="page">
-          <h1>Match not found</h1>
-          <p className="muted">It may have been removed. <Link to="/">See all matches</Link></p>
-        </main>
-      </div>
-    );
-  }
+  if (state.kind === "missing") return <NotFound />;
 
   return (
     <div className="match">
@@ -161,18 +157,23 @@ function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onT
 }) {
   const view = useMemo(() => matchView(match, balls), [match, balls]);
   const items = useMemo(() => feedItems(match, balls), [match, balls]);
+  const section = SECTIONS[useLocation().pathname.split("/")[3] ?? ""] ?? "Feed";
+  const teams = `${match.teamA} v ${match.teamB}`;
+  useTitle(section, teams);
+  const short = useMediaQuery(SHORT_SCREEN);
 
   return (
     <>
-      <Scoreboard view={view} compact={compact} live={live} />
-      <main className="match-body" ref={body} onScroll={onScroll}>
+      <Scoreboard view={view} compact={compact || (short && TYPING.has(section))} live={live} />
+      <main className="match-body" ref={body} onScroll={onScroll} aria-label={section}>
+        <h1 className="visually-hidden">{teams}: {section}</h1>
         {unseen && (
           <div className="new-balls">
             <button type="button" className="button-new-balls" onClick={onTop}>New balls ↑</button>
           </div>
         )}
         <Routes>
-          <Route index element={<Feed items={items} freshAfter={since} />} />
+          <Route index element={<><Announcer match={match} balls={balls} since={since} /><Feed items={items} freshAfter={since} /></>} />
           <Route path="predict" element={<Predict match={match} balls={balls} scored={scored} />} />
           <Route path="leaderboard" element={<Leaderboard matchId={match.id} live={standings} />} />
           <Route path="chat" element={<Chat matchId={match.id} live={chats} />} />
@@ -182,6 +183,51 @@ function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onT
       </main>
     </>
   );
+}
+
+/** Whether a CSS media query matches now, following changes such as a phone turning on its side. */
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => window.matchMedia?.(query).matches ?? false);
+  useEffect(() => {
+    const list = window.matchMedia?.(query);
+    if (!list) return;
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
+
+function NotFound() {
+  useTitle("Match not found");
+  return (
+    <div className="match">
+      <Header back />
+      <main className="page">
+        <h1>Match not found</h1>
+        <p className="muted">It may have been removed. <Link to="/">See all matches</Link></p>
+      </main>
+    </div>
+  );
+}
+
+/**
+ * Reads the key moments out to screen readers as they happen on the Feed: fours, sixes, wickets, the
+ * end of each over, the innings break and the result. The region is there, empty, before the first
+ * one, because screen readers ignore a live region that appears with its text already in it.
+ */
+function Announcer({ match, balls, since }: { match: Match; balls: Ball[]; since: number }) {
+  const [text, setText] = useState("");
+  const latest = balls.at(-1)?.seq ?? 0;
+  useEffect(() => {
+    // Only balls that arrived live: the ones loaded with the screen are already on it.
+    if (latest <= since) return;
+    const said = announcement(match, balls);
+    if (said) setText(said);
+    // Runs once per new ball: a commentary line changes the balls too, and must not repeat the last one.
+  }, [latest]);
+  return <p className="feed-announcer visually-hidden" aria-live="polite">{text}</p>;
 }
 
 /** An admin's button to bowl one ball now, without waiting for the next one. */

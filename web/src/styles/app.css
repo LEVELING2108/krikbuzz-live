@@ -418,7 +418,8 @@ a { color: var(--pitch); font-weight: 600; }
   width: 72px; height: var(--tap); border: 0; border-radius: var(--r-control);
   background: var(--pitch); color: #fff; font: 700 15px var(--font-text); cursor: pointer;
 }
-.chat-login { width: 100%; justify-content: center; }
+/* border-box, so the padding and border stay inside the full width at 360 px. */
+.chat-login { box-sizing: border-box; width: 100%; justify-content: center; }
 @media (prefers-reduced-motion: reduce) {
   .chat, .chat-bubble { animation: none; }
 }
