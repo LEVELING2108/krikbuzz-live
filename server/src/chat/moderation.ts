@@ -1,4 +1,5 @@
 import type { Generate } from "../ai/generate.js";
+import { withTimeout } from "../ai/timeout.js";
 
 export type Verdict = "allow" | "block";
 export type AiModerator = (text: string) => Promise<Verdict>;
@@ -42,15 +43,18 @@ export function aiModerator(generate: Generate): AiModerator {
 }
 
 /**
- * The word filter first, then the AI. If the AI is not set up or fails, the word filter alone
- * decides, so chat keeps working without the AI.
+ * The word filter first, then the AI. If the AI is not set up, fails or takes longer than
+ * `timeoutMs`, the word filter alone decides, so chat keeps working, and quickly, without the AI.
  */
-export function createModerator(ai: AiModerator | null): Moderator {
+export function createModerator(
+  ai: AiModerator | null,
+  { timeoutMs = 5000 }: { timeoutMs?: number } = {},
+): Moderator {
   return async (text) => {
     if (containsAbuse(text)) return { allowed: false };
     if (!ai) return { allowed: true };
     try {
-      return { allowed: (await ai(text)) === "allow" };
+      return { allowed: (await withTimeout(ai(text), timeoutMs)) === "allow" };
     } catch (error) {
       const reason = (error as Error).message;
       console.error("AI moderation failed, so only the word filter was used:", reason);

@@ -107,3 +107,22 @@ test("if Gemini fails, or there is no key, the word filter alone decides", async
   log.mockRestore();
   expect(await createModerator(null)("great catch")).toEqual({ allowed: true });
 });
+
+test("if the AI takes longer than 5 seconds, the word filter alone decides", async () => {
+  vi.useFakeTimers();
+  try {
+    const silent = createModerator(() => new Promise(() => {}));
+    const verdict = silent("what a shot");
+    await vi.advanceTimersByTimeAsync(4999);
+    let settled = false;
+    void verdict.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await verdict).toEqual({ allowed: true });
+    // Obvious abuse is still blocked straight away.
+    expect(await silent("fuck off")).toEqual({ allowed: false });
+  } finally {
+    vi.useRealTimers();
+  }
+});

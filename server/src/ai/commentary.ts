@@ -2,6 +2,7 @@ import { RateLimiter } from "../chat/rate-limit.js";
 import type { Ball } from "../matches/balls.js";
 import { PLAYERS } from "../simulator/engine.js";
 import type { Generate } from "./generate.js";
+import { withTimeout } from "./timeout.js";
 
 type BallFacts = Pick<Ball, "batter" | "bowler" | "runs" | "extraType" | "wicket">;
 
@@ -196,11 +197,4 @@ export function checkedLine(text: string, ball: BallFacts): string | null {
   const words = (line.toLowerCase().match(NUMBER_WORDS) ?? []).map((word) => NUMBERS.indexOf(word));
   if (runs > 0 && /\b(dot ball|maiden)\b/i.test(line)) return null;
   return [...digits, ...words].every((number) => number === runs) ? line : null;
-}
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms);
-    promise.then(resolve, reject).finally(() => clearTimeout(timer));
-  });
 }
