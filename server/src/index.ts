@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createChain, type Provider } from "./ai/chain.js";
 import { createCommentator } from "./ai/commentary.js";
 import { createGemini } from "./ai/gemini.js";
@@ -80,12 +82,19 @@ if (ai) {
 }
 else console.warn("No AI key is set: AI features use their fallbacks");
 
+// The built web app sits beside the server in the repo. In production it is served from here, so
+// the app and the API share one address. Locally, Vite serves the app instead.
+const webBuild = fileURLToPath(new URL("../../web/dist", import.meta.url));
+const webDir = existsSync(`${webBuild}/index.html`) ? webBuild : null;
+console.log(webDir ? `Serving the web app from ${webDir}` : "No web build found: serving the API only");
+
 const { server, hub, simulator } = createLiveServer({
   pool: createPool(),
   jwtSecret,
   moderator,
   ai,
   commentate,
+  webDir,
 });
 
 server.listen(port, () => {

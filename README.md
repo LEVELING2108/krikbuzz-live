@@ -62,6 +62,8 @@ npm test
 
 The app runs on Render, from [render.yaml](render.yaml), with Postgres on Aiven. Render builds `main` after CI passes, and applies new migrations each time the server starts.
 
+Render builds the web client and the server, and the server serves the built client (`web/dist`) next to the API and the WebSocket, so the whole app is on one address. Without a `web/dist` folder the server is API only, as in local development, where Vite serves the client.
+
 1. Create a free PostgreSQL service on Aiven. Aiven picks the region; ours is in Bangalore, so `render.yaml` uses Singapore, the closest Render region.
 2. In Render, choose **New > Blueprint** and pick this repo.
 3. Enter the values Render asks for:

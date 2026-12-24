@@ -17,6 +17,8 @@ interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "ran
   ai?: Generate | null;
   /** Writes the commentary line for a ball. Must not throw. */
   commentate?: (ball: Ball) => Promise<string>;
+  /** The built web app, served alongside the API. */
+  webDir?: string | null;
 }
 
 /** Wires the API, the WebSocket hub and the simulator together on one HTTP server. */
@@ -29,6 +31,7 @@ export function createLiveServer({
   moderator,
   ai = null,
   commentate = createCommentator(null),
+  webDir = null,
 }: Options) {
   const simulator = new Simulator(pool, {
     intervalMs,
@@ -48,6 +51,7 @@ export function createLiveServer({
       moderator,
       ai,
       publish: (matchId, message) => hub.broadcast(matchId, message),
+      webDir,
     }),
   );
   const hub = new Hub(server, pool, { heartbeatMs });

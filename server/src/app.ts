@@ -1,4 +1,5 @@
-import express, { type ErrorRequestHandler } from "express";
+import { join } from "node:path";
+import express, { type ErrorRequestHandler, type Express } from "express";
 import type { Pool } from "pg";
 import type { Generate } from "./ai/generate.js";
 import { askRoutes } from "./ask/routes.js";
@@ -20,6 +21,11 @@ export interface AppDeps {
   publish: (matchId: string, message: { type: string; [field: string]: unknown }) => void;
 }
 
+type AppOptions = Pick<AppDeps, "pool" | "jwtSecret" | "simulator"> & Partial<AppDeps> & {
+  /** The built web app (web/dist), served on the same address as the API. Null for API only. */
+  webDir?: string | null;
+};
+
 export function createApp({
   pool,
   jwtSecret,
@@ -27,7 +33,8 @@ export function createApp({
   moderator = createModerator(null),
   ai = null,
   publish = () => {},
-}: Pick<AppDeps, "pool" | "jwtSecret" | "simulator"> & Partial<AppDeps>) {
+  webDir = null,
+}: AppOptions) {
   const deps = { pool, jwtSecret, simulator, moderator, ai, publish };
   const app = express();
 
@@ -46,9 +53,34 @@ export function createApp({
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found" });
   });
+  if (webDir) serveWeb(app, webDir);
   app.use(handleError);
 
   return app;
+}
+
+/**
+ * Serves the built web app. Its assets have hashed names, so they never change and can be cached
+ * for good. Everything else, index.html above all, is checked on every visit so a new deploy shows
+ * at once. The app picks its page from the address, so any other page address gets index.html.
+ */
+function serveWeb(app: Express, webDir: string) {
+  app.use(
+    express.static(webDir, {
+      cacheControl: false,
+      setHeaders: (res, path) => {
+        const hashed = path.startsWith(join(webDir, "assets"));
+        res.setHeader("Cache-Control", hashed ? "public, max-age=31536000, immutable" : "no-cache");
+      },
+    }),
+  );
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    // A missing asset is a real 404: sending the page instead would hide a broken build.
+    if (req.path.startsWith("/assets/")) return next();
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(join(webDir, "index.html"), { cacheControl: false });
+  });
 }
 
 const handleError: ErrorRequestHandler = (error, _req, res, next) => {
