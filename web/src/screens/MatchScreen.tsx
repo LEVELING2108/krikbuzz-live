@@ -4,13 +4,14 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { Feed } from "../components/Feed";
 import { Header } from "../components/Header";
+import { Leaderboard } from "../components/Leaderboard";
 import { Predict } from "../components/Predict";
 import { Scoreboard } from "../components/Scoreboard";
 import { EmptyState, ErrorState } from "../components/States";
 import { TabBar } from "../components/TabBar";
 import { connectLive, type LiveState } from "../live";
 import { feedItems, matchView, type Ball } from "../match";
-import type { Match } from "../types";
+import type { LeaderboardRow, Match } from "../types";
 
 // Past this much scrolling the scoreboard folds to one line.
 const COMPACT_AFTER_PX = 40;
@@ -32,6 +33,8 @@ export function MatchScreen() {
   const [unseen, setUnseen] = useState(false);
   // Goes up each time an over is scored, so the Predict tab knows to fetch its points.
   const [scored, setScored] = useState(0);
+  // The latest standings sent live, for the Leaderboard tab; null until the first one arrives.
+  const [standings, setStandings] = useState<LeaderboardRow[] | null>(null);
   const body = useRef<HTMLElement>(null);
   // Read by the live handlers, which must not reconnect each time the user scrolls.
   const scrolled = useRef(false);
@@ -86,7 +89,10 @@ export function MatchScreen() {
       },
       onCommentary: fillIn,
       onState: setLive,
-      onScored: () => setScored((count) => count + 1),
+      onLeaderboard: (rows) => {
+        setStandings(rows);
+        setScored((count) => count + 1);
+      },
     });
   }, [id, since, add, fillIn]);
 
@@ -125,14 +131,14 @@ export function MatchScreen() {
       )}
       {state.kind === "ready" && (
         <Ready match={state.match} balls={state.balls} since={state.since} live={live} compact={compact}
-          body={body} onScroll={onScroll} unseen={unseen} onTop={toTop} scored={scored} />
+          body={body} onScroll={onScroll} unseen={unseen} onTop={toTop} scored={scored} standings={standings} />
       )}
       <TabBar matchId={id} />
     </div>
   );
 }
 
-function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onTop, scored }: {
+function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onTop, scored, standings }: {
   match: Match;
   balls: Ball[];
   since: number;
@@ -143,6 +149,7 @@ function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onT
   unseen: boolean;
   onTop: () => void;
   scored: number;
+  standings: LeaderboardRow[] | null;
 }) {
   const view = useMemo(() => matchView(match, balls), [match, balls]);
   const items = useMemo(() => feedItems(match, balls), [match, balls]);
@@ -159,6 +166,7 @@ function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onT
         <Routes>
           <Route index element={<Feed items={items} freshAfter={since} />} />
           <Route path="predict" element={<Predict match={match} balls={balls} scored={scored} />} />
+          <Route path="leaderboard" element={<Leaderboard matchId={match.id} live={standings} />} />
           <Route path="*" element={<EmptyState><p>Coming soon</p></EmptyState>} />
         </Routes>
       </main>

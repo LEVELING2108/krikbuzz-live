@@ -16,3 +16,13 @@ export interface Match {
 /** The side batting in an innings: the first team in odd innings, the second in even ones. */
 export const battingTeam = (match: Pick<Match, "teamA" | "teamB">, innings: number) =>
   innings % 2 === 1 ? match.teamA : match.teamB;
+
+/** A fan's place on a match's leaderboard. Tied fans share a rank. */
+export interface LeaderboardRow {
+  rank: number;
+  userId: number;
+  name: string;
+  points: number;
+  /** Picks in the right bucket. */
+  correct: number;
+}

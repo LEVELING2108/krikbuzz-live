@@ -13,16 +13,16 @@ function connect(since = 10) {
   const balls: number[] = [];
   const lines: [number, string][] = [];
   const states: LiveState[] = [];
-  let scored = 0;
+  const boards: unknown[] = [];
   const stop = connectLive({
     matchId: "demo",
     since,
     onBall: (b) => balls.push(b.seq),
     onCommentary: (seq, line) => lines.push([seq, line]),
     onState: (state) => states.push(state),
-    onScored: () => (scored += 1),
+    onLeaderboard: (rows) => boards.push(rows),
   });
-  return { balls, lines, states, stop, scored: () => scored };
+  return { balls, lines, states, stop, boards };
 }
 
 const withSeq = (seq: number) => ({ type: "ball", ...ball(1, 1, 1, 0), seq });
@@ -123,9 +123,11 @@ test("stopping closes the socket and nothing reconnects", () => {
   expect(FakeSocket.opened).toHaveLength(1);
 });
 
-test("a leaderboard message says an over has been scored", () => {
+test("a leaderboard message passes on the new standings", () => {
   const live = connect();
   FakeSocket.last.open();
-  FakeSocket.last.receive({ type: "leaderboard", matchId: "demo", leaderboard: [] });
-  expect(live.scored()).toBe(1);
+  const rows = [{ rank: 1, userId: 7, name: "Priya Sharma", points: 10, correct: 1 }];
+  FakeSocket.last.receive({ type: "leaderboard", matchId: "demo", leaderboard: rows });
+  FakeSocket.last.receive({ type: "leaderboard", matchId: "demo" }); // No rows: ignored.
+  expect(live.boards).toEqual([rows]);
 });

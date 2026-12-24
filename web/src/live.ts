@@ -1,4 +1,5 @@
 import type { Ball } from "./match";
+import type { LeaderboardRow } from "./types";
 
 /** live: connected. reconnecting: dropped and trying again. gone: the server refused the request. */
 export type LiveState = "live" | "reconnecting" | "gone";
@@ -10,8 +11,8 @@ interface Options {
   onBall: (ball: Ball) => void;
   onCommentary: (ballSeq: number, commentary: string) => void;
   onState: (state: LiveState) => void;
-  /** An over has been scored: the server sends the new leaderboard. */
-  onScored?: () => void;
+  /** An over has been scored: the server sends the new standings. */
+  onLeaderboard?: (rows: LeaderboardRow[]) => void;
 }
 
 const FIRST_WAIT_MS = 1000;
@@ -24,7 +25,7 @@ const REFUSED = 1008;
  * Follows a match's balls over the WebSocket. After a drop it reconnects on its own from the last
  * ball seen, so missed balls arrive in order and none arrives twice. Returns a function that stops it.
  */
-export function connectLive({ matchId, since, onBall, onCommentary, onState, onScored }: Options): () => void {
+export function connectLive({ matchId, since, onBall, onCommentary, onState, onLeaderboard }: Options): () => void {
   let lastSeq = since;
   let failures = 0;
   let socket: WebSocket | null = null;
@@ -49,7 +50,9 @@ export function connectLive({ matchId, since, onBall, onCommentary, onState, onS
       setState("live");
     };
     ws.onmessage = (event: MessageEvent<string>) => {
-      let message: { type?: string; seq?: number; ballSeq?: number; commentary?: string };
+      let message: {
+        type?: string; seq?: number; ballSeq?: number; commentary?: string; leaderboard?: LeaderboardRow[];
+      };
       try {
         message = JSON.parse(event.data);
       } catch {
@@ -60,8 +63,8 @@ export function connectLive({ matchId, since, onBall, onCommentary, onState, onS
         onBall(message as unknown as Ball);
       } else if (message.type === "commentary" && typeof message.ballSeq === "number" && message.commentary) {
         onCommentary(message.ballSeq, message.commentary);
-      } else if (message.type === "leaderboard") {
-        onScored?.();
+      } else if (message.type === "leaderboard" && Array.isArray(message.leaderboard)) {
+        onLeaderboard?.(message.leaderboard);
       }
     };
     ws.onclose = (event: CloseEvent) => {
