@@ -5,11 +5,14 @@ services:
     plan: free
     region: singapore
     branch: main
-    rootDir: server
-    # Render sets NODE_ENV=production, which would skip the TypeScript compiler.
-    buildCommand: npm ci --include=dev && npm run build
+    # Builds from the repo root: the server serves the built web app (web/dist), so both share
+    # one address. Render sets NODE_ENV=production, which would skip the dev dependencies that
+    # build them.
+    buildCommand: >-
+      cd web && npm ci --include=dev && npm run build &&
+      cd ../server && npm ci --include=dev && npm run build
     # exec lets the server itself receive SIGTERM, so it can close connections cleanly.
-    startCommand: npm run migrate:prod && npm run seed:prod && exec node dist/index.js
+    startCommand: cd server && npm run migrate:prod && npm run seed:prod && exec node dist/index.js
     healthCheckPath: /api/health
     autoDeployTrigger: checksPass
     envVars:
