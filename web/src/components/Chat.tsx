@@ -119,13 +119,14 @@ export function Chat({ matchId, live }: { matchId: string; live: ChatMessage[] }
 
   return (
     <div className="chat">
-      <div className="chat-scroll" ref={scroller} onScroll={onScroll}>
+      <div className="chat-scroll" ref={scroller} onScroll={onScroll} role="region" aria-label="Chat messages">
         {history.kind === "loading" && <span role="status" className="chat-note">Loading chat</span>}
         {history.kind === "error" && (
           <div className="chat-note"><ErrorState message="Couldn't load the chat." onRetry={() => void load()} /></div>
         )}
         {history.kind === "ready" && count === 0 && <p className="chat-note">No messages yet. Start the chat.</p>}
-        {history.kind === "ready" && count > 0 && (
+        {/* Kept even when empty: screen readers ignore a live region that appears with text in it. */}
+        {history.kind === "ready" && (
           <ol className="chat-list" aria-label="Fan chat" aria-live="polite">
             {messages.map((m) => {
               const mine = user?.id === m.userId;

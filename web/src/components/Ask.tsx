@@ -78,34 +78,34 @@ export function Ask({ matchId }: { matchId: string }) {
 
   return (
     <div className="ask">
-      <div className="ask-scroll">
-        {turns.length === 0 ? (
+      <div className="ask-scroll" role="region" aria-label="Ask the match">
+        {turns.length === 0 && (
           <p className="ask-intro">
             Ask about this match: the score, top scorers, wickets, sixes, what's needed. Answers come only from the
             match's own data, and it says so when the data can't answer.
           </p>
-        ) : (
-          <ol className="ask-turns" aria-label="Questions and answers" aria-live="polite">
-            {turns.map((turn) => (
-              <li key={turn.key} className="ask-turn">
-                <div className="ask-question">{turn.question}</div>
-                {turn.answer === null ? (
-                  <div role="status" className="ask-thinking">
-                    <span className="ask-dots" aria-hidden="true"><span /><span /><span /></span>Thinking…
-                  </div>
-                ) : REFUSALS.includes(turn.answer) ? (
-                  <div className="ask-refusal-card">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                      strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-                    <span className="ask-refusal">{turn.answer}</span>
-                  </div>
-                ) : (
-                  <div className="ask-answer">{turn.answer}</div>
-                )}
-              </li>
-            ))}
-          </ol>
         )}
+        {/* Kept even when empty: screen readers ignore a live region that appears with text in it. */}
+        <ol className="ask-turns" aria-label="Questions and answers" aria-live="polite">
+          {turns.map((turn) => (
+            <li key={turn.key} className="ask-turn">
+              <div className="ask-question">{turn.question}</div>
+              {turn.answer === null ? (
+                <div role="status" className="ask-thinking">
+                  <span className="ask-dots" aria-hidden="true"><span /><span /><span /></span>Thinking…
+                </div>
+              ) : REFUSALS.includes(turn.answer) ? (
+                <div className="ask-refusal-card">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                    strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+                  <span className="ask-refusal">{turn.answer}</span>
+                </div>
+              ) : (
+                <div className="ask-answer">{turn.answer}</div>
+              )}
+            </li>
+          ))}
+        </ol>
         <div ref={end} />
       </div>
       {showTrouble && (

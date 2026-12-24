@@ -123,7 +123,7 @@ test("sending too fast says to slow down, with the seconds to wait", async () =>
   expect(alert).toHaveTextContent("Slow down: at most 5 messages every 10 seconds");
   expect(alert).toHaveTextContent("6s");
   expect(box).toHaveValue("again");
-  expect(screen.queryByRole("list", { name: "Fan chat" })).not.toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Fan chat" })).queryAllByRole("listitem")).toHaveLength(0);
 });
 
 test("scrolled up, new messages wait behind a button that goes to the bottom", async () => {
@@ -155,6 +155,10 @@ test("with no messages yet it invites the first one", async () => {
   as("fan");
   await open({ status: 200, body: { messages: [] } });
   expect(await screen.findByText("No messages yet. Start the chat.")).toBeInTheDocument();
+  // The live region is already there, empty, so screen readers read out the first message.
+  // The scrolling area has a short name: browsers make it a keyboard stop, and it would read out every message.
+  expect(screen.getByRole("region", { name: "Chat messages" })).toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Fan chat" })).toHaveAttribute("aria-live", "polite");
 });
 
 test("if the chat can't load it says so, and Retry tries again", async () => {
