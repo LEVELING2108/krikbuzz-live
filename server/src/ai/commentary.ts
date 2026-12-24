@@ -50,7 +50,8 @@ const INSTRUCTION = `You are a lively cricket commentator. Write one sentence of
 25 words, about the single ball described in the JSON input. Use only the facts given: the
 bowler, the batter, the runs the ball added and its result, plus the extra or the wicket when there
 is one. Describe only what happened, and do not invent details such as edges, fielders, the keeper
-or how the over went. Write any number as digits. Do not mention the score, totals, overs, records, milestones,
+or how the over went. Do not describe the weather or conditions, the pitch, the delivery (its length,
+line, pace or type), the shot, where the ball went, or how a batter got out: the facts do not say. Write any number as digits. Do not mention the score, totals, overs, records, milestones,
 partnerships, free hits, other players, or what came before or after this ball: the facts do not
 say. Plain text only.`;
 
@@ -115,7 +116,8 @@ const BATCH_INSTRUCTION = `You are a lively cricket commentator. The input is a 
 Write one sentence of commentary, at most 25 words, for each ball, from that ball's facts only:
 the bowler, the batter, the runs the ball added and its result, plus the extra or the wicket when
 there is one. Describe only what happened, and do not invent details such as edges, fielders, the
-keeper or how the over went. Write any number as digits. Do not mention the score, totals, overs,
+keeper or how the over went. Do not describe the weather or conditions, the pitch, the delivery (its
+length, line, pace or type), the shot, where the ball went, or how a batter got out. Write any number as digits. Do not mention the score, totals, overs,
 records, milestones, partnerships, free hits, other players, or what came before or after a ball:
 the facts do not say. Reply with a JSON list of strings, one per ball, in the same order, and
 nothing else.`;
@@ -179,6 +181,21 @@ const NOT_IN_THE_DATA = new RegExp(
   "i",
 );
 
+// Details the ball data never has: conditions, the pitch, the delivery, the shot, the field and how
+// a batter got out (the data only says out). A line with any of them made something up.
+const INVENTED_DETAIL = new RegExp(
+  "\\b(overcast|cloud|cloudy|clouds|rain|sun|sunny|wind|windy|dew|humid|weather|conditions|crowd|stadium|" +
+    "pitch|crease|pads|full|fuller|full-length|full toss|short|length|yorker|bouncer|bumper|line|" +
+    "outside off|off stump|leg stump|stumps|pace|slower|spin|spinner|swing|seam|googly|" +
+    "drive|drives|driven|pull|pulls|pulled|cut|cuts|sweep|sweeps|swept|flick|flicks|flicked|glance|glances|" +
+    "clip|clips|clipped|hook|hooks|hooked|nudge|nudges|nudged|edge|edges|edged|nick|nicked|" +
+    "defend|defends|defended|block|blocks|blocked|" +
+    "cover|covers|point|mid-wicket|midwicket|mid-on|mid-off|long-on|long-off|fine leg|square leg|third man|" +
+    "slip|slips|gully|keeper|fielder|fielders|down the ground|" +
+    "caught|catch|lbw|leg before|stumped|run out|clean bowled|bowled him)\\b",
+  "i",
+);
+
 /**
  * The AI's line if it is one short line whose numbers, in digits or words, all come from the facts,
  * that names no player but the ball's batter and bowler, makes no claim the ball data can't back up,
@@ -188,7 +205,7 @@ export function checkedLine(text: string, ball: BallFacts): string | null {
   const { runs } = ball;
   const line = text.trim().replace(/^["']|["']$/g, "").trim();
   if (!line || line.length > MAX_LENGTH || /\n/.test(line)) return null;
-  if (NOT_IN_THE_DATA.test(line)) return null;
+  if (NOT_IN_THE_DATA.test(line) || INVENTED_DETAIL.test(line)) return null;
   const others = PLAYERS.filter((name) => name !== ball.batter && name !== ball.bowler);
   const own = new Set([ball.batter, ball.bowler].flatMap((name) => name.split(" ")));
   const named = others.flatMap((name) => name.split(" ")).filter((part) => !own.has(part));
