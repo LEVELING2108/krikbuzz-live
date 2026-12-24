@@ -17,6 +17,13 @@ interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "ran
   ai?: Generate | null;
   /** Writes the commentary line for a ball. Must not throw. */
   commentate?: (ball: Ball) => Promise<string>;
+  /**
+   * Writes AI lines for balls that only have the template, in one call, by seq. Must not throw.
+   * Without it those balls keep the template.
+   */
+  commentateBatch?: (balls: Ball[]) => Promise<Map<number, string>>;
+  /** The most balls sent in one batch. An innings is sent when it ends, or once this many wait. */
+  batchSize?: number;
   /** The built web app, served alongside the API. */
   webDir?: string | null;
 }
@@ -31,6 +38,8 @@ export function createLiveServer({
   moderator,
   ai = null,
   commentate = createCommentator(null),
+  commentateBatch,
+  batchSize = 70,
   webDir = null,
 }: Options) {
   const simulator = new Simulator(pool, {
@@ -58,13 +67,53 @@ export function createLiveServer({
 
   async function commentOn(ball: Ball) {
     try {
-      // AI calls are kept for balls someone is watching, so free quotas last for real viewers.
-      const commentary = hub.hasFans(ball.matchId) ? await commentate(ball) : templateLine(ball);
-      await setCommentary(pool, ball.matchId, ball.seq, commentary);
-      // "ballSeq", not "seq": only ball messages carry a seq, so clients can rely on it.
-      hub.broadcast(ball.matchId, { type: "commentary", ballSeq: ball.seq, commentary });
+      // A ball someone is watching gets its AI line at once. Every other ball gets the template
+      // now, so the feed never waits, and its AI line later, in a batch: one AI call for a whole
+      // innings instead of one per ball, so the free quotas cover every ball.
+      const template = templateLine(ball);
+      const commentary = hub.hasFans(ball.matchId) ? await commentate(ball) : template;
+      await publishCommentary(ball, commentary);
+      // The live commentator gives the template when its AI fails or its budget is spent.
+      if (commentary === template) await waitForBatch(ball);
     } catch (error) {
       console.error("Commentary failed:", error);
+    }
+  }
+
+  async function publishCommentary(ball: Ball, commentary: string) {
+    await setCommentary(pool, ball.matchId, ball.seq, commentary);
+    // "ballSeq", not "seq": only ball messages carry a seq, so clients can rely on it.
+    hub.broadcast(ball.matchId, { type: "commentary", ballSeq: ball.seq, commentary });
+  }
+
+  // Balls that still have only the template, by match, waiting to be sent as one batch.
+  const waiting = new Map<string, Ball[]>();
+
+  async function waitForBatch(ball: Ball) {
+    if (!commentateBatch) return;
+    // The queue is updated before any batch is sent: sending takes an AI call, and a ball that
+    // arrives meanwhile must not find the same balls still waiting.
+    const ready: Ball[][] = [];
+    let queue = waiting.get(ball.matchId) ?? [];
+    // A new innings has begun: the last one is over, so its balls go now.
+    if (queue.length && queue[0]!.innings !== ball.innings) {
+      ready.push(queue);
+      queue = [];
+    }
+    queue.push(ball);
+    if (queue.length >= batchSize) {
+      ready.push(queue);
+      queue = [];
+    }
+    waiting.set(ball.matchId, queue);
+    for (const balls of ready) await sendBatch(balls);
+  }
+
+  async function sendBatch(balls: Ball[]) {
+    const lines = await commentateBatch!(balls);
+    for (const ball of balls) {
+      const line = lines.get(ball.seq);
+      if (line) await publishCommentary(ball, line);
     }
   }
 
