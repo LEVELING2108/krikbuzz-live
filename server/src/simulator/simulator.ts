@@ -4,6 +4,11 @@ import { advance, bowl, startInnings, type InningsState } from "./engine.js";
 
 export interface SimulatorOptions {
   matchId?: string;
+  /**
+   * Time between balls. The brief asks for at least one ball every 3 seconds. The default sits just
+   * inside that: a timer can fire a few milliseconds late but never early, so a 3-second wait would
+   * make most gaps a little over 3 seconds. The time spent storing a ball comes out of the wait.
+   */
   intervalMs?: number;
   random?: () => number;
   /** Called with each ball once it is stored. */
@@ -26,7 +31,7 @@ export class Simulator {
     private readonly pool: Pool,
     {
       matchId = "demo",
-      intervalMs = 2000,
+      intervalMs = 2900,
       random = Math.random,
       onBall = () => {},
     }: SimulatorOptions = {},

@@ -72,8 +72,8 @@ const commentaryProviders = [
 ];
 const commentaryAi = providers.length > 0 ? createChain(commentaryProviders) : null;
 const moderator = createModerator(ai ? aiModerator(ai) : null);
-// Only balls someone is watching reach the commentator, and at one ball every 2 seconds this
-// budget lets each of them use the AI. Each provider gives up after 6 seconds, so the timeout
+// Only balls someone is watching reach the commentator. At one ball every 2.9 seconds, about 21 a minute,
+// this budget lets each of them use the AI. Each provider gives up after 6 seconds, so the timeout
 // leaves time for all four.
 const commentate = createCommentator(commentaryAi, { perMinute: 30, timeoutMs: 25_000 });
 if (ai) {

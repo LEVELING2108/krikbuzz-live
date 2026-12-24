@@ -132,3 +132,29 @@ test("a restart inside an innings already past 10 overs starts the next innings 
   const simulator = new Simulator(db.pool, { random: SINGLE });
   expect(await simulator.step()).toMatchObject({ innings: 2, over: 1, ball: 1 });
 });
+
+test("by default the demo match bowls a ball every 2.9 seconds, inside the brief's 3", async () => {
+  // Only the timers are fake: storing a ball still takes real time, which the pace subtracts.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  let arrived = () => {};
+  const firstBall = new Promise<void>((resolve) => (arrived = resolve));
+  const simulator = new Simulator(db.pool, { onBall: () => arrived() });
+  // A ball starts the moment its timer fires, before it is stored.
+  const started = vi.spyOn(simulator, "step");
+  try {
+    simulator.start();
+    vi.advanceTimersByTime(0);
+    await firstBall;
+    // Lets the stored ball's callbacks run, so the next ball's timer is set.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(started).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(2700);
+    expect(started).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(200);
+    expect(started).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    await simulator.stop();
+  }
+});
