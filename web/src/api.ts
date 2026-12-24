@@ -3,6 +3,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Seconds to wait before trying again, when the server says (429 Too Many Requests). */
+    readonly retryAfter: number | null = null,
   ) {
     super(message);
   }
@@ -29,7 +31,12 @@ export async function api<T = unknown>(path: string, { method = "GET", body, tok
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, typeof data?.error === "string" ? data.error : "Something went wrong. Try again.");
+    const wait = Number(res.headers.get("Retry-After"));
+    throw new ApiError(
+      res.status,
+      typeof data?.error === "string" ? data.error : "Something went wrong. Try again.",
+      res.headers.has("Retry-After") && Number.isFinite(wait) ? wait : null,
+    );
   }
   return data as T;
 }

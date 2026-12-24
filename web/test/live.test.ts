@@ -14,6 +14,7 @@ function connect(since = 10) {
   const lines: [number, string][] = [];
   const states: LiveState[] = [];
   const boards: unknown[] = [];
+  const chats: unknown[] = [];
   const stop = connectLive({
     matchId: "demo",
     since,
@@ -21,8 +22,9 @@ function connect(since = 10) {
     onCommentary: (seq, line) => lines.push([seq, line]),
     onState: (state) => states.push(state),
     onLeaderboard: (rows) => boards.push(rows),
+    onChat: (message) => chats.push(message),
   });
-  return { balls, lines, states, stop, boards };
+  return { balls, lines, states, stop, boards, chats };
 }
 
 const withSeq = (seq: number) => ({ type: "ball", ...ball(1, 1, 1, 0), seq });
@@ -130,4 +132,13 @@ test("a leaderboard message passes on the new standings", () => {
   FakeSocket.last.receive({ type: "leaderboard", matchId: "demo", leaderboard: rows });
   FakeSocket.last.receive({ type: "leaderboard", matchId: "demo" }); // No rows: ignored.
   expect(live.boards).toEqual([rows]);
+});
+
+test("a chat message is passed on", () => {
+  const live = connect();
+  FakeSocket.last.open();
+  const message = { id: 3, userId: 7, name: "Priya Sharma", text: "What a six", createdAt: "2026-12-24T10:00:00.000Z" };
+  FakeSocket.last.receive({ type: "chat", matchId: "demo", message });
+  FakeSocket.last.receive({ type: "chat", matchId: "demo" }); // No message: ignored.
+  expect(live.chats).toEqual([message]);
 });

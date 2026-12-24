@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 
 /** Stands in for the browser's WebSocket. Every socket opened is kept, newest last, to drive from a test. */
 export class FakeSocket {
@@ -42,4 +42,14 @@ export class FakeSocket {
 export function fakeSockets() {
   FakeSocket.opened = [];
   vi.stubGlobal("WebSocket", FakeSocket);
+}
+
+/**
+ * Waits for the screen to open its socket, then accepts the connection. React may open it a
+ * moment after the screen first shows, so reading FakeSocket.last straight away can miss it.
+ */
+export async function acceptSocket() {
+  const { act, waitFor } = await import("@testing-library/react");
+  await waitFor(() => expect(FakeSocket.opened.length).toBeGreaterThan(0));
+  act(() => FakeSocket.last.open());
 }

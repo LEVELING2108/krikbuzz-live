@@ -6,7 +6,7 @@ import { AuthProvider } from "../src/auth";
 import { MatchScreen } from "../src/screens/MatchScreen";
 import { ball, balls } from "./balls";
 import { fakeApi, user } from "./fake-api";
-import { FakeSocket, fakeSockets } from "./fake-socket";
+import { acceptSocket, FakeSocket, fakeSockets } from "./fake-socket";
 
 beforeEach(() => fakeSockets());
 afterEach(() => localStorage.clear());
@@ -84,8 +84,8 @@ test("the tabs say which one is open, and the others are on their way", async ()
 
   const tabs = await screen.findByRole("navigation", { name: "Match sections" });
   expect(within(tabs).getByRole("link", { name: "Feed" })).toHaveAttribute("aria-current", "page");
-  await ui.click(within(tabs).getByRole("link", { name: "Chat" }));
-  expect(within(tabs).getByRole("link", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+  await ui.click(within(tabs).getByRole("link", { name: "Ask" }));
+  expect(within(tabs).getByRole("link", { name: "Ask" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByText("Coming soon")).toBeInTheDocument();
   // The scoreboard stays on every tab.
   expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("14/1");
@@ -151,7 +151,7 @@ async function watching() {
   fakeApi(list, { status: 200, body: { balls: played } });
   const ui = open();
   await screen.findByRole("region", { name: "Scoreboard" });
-  act(() => FakeSocket.last.open());
+  await acceptSocket();
   return ui;
 }
 
@@ -198,7 +198,7 @@ test("when the connection drops the scoreboard says it is reconnecting, then liv
   expect(within(board).getByRole("status")).toHaveTextContent("Reconnecting…");
 
   await act(() => new Promise((resolve) => setTimeout(resolve, 1050)));
-  act(() => FakeSocket.last.open());
+  await acceptSocket();
   expect(within(board).getByRole("status")).toHaveTextContent("Live");
 });
 

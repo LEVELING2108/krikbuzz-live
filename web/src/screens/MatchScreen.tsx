@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type
 import { Link, Route, Routes, useParams } from "react-router";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { Chat } from "../components/Chat";
 import { Feed } from "../components/Feed";
 import { Header } from "../components/Header";
 import { Leaderboard } from "../components/Leaderboard";
@@ -11,8 +12,10 @@ import { EmptyState, ErrorState } from "../components/States";
 import { TabBar } from "../components/TabBar";
 import { connectLive, type LiveState } from "../live";
 import { feedItems, matchView, type Ball } from "../match";
-import type { LeaderboardRow, Match } from "../types";
+import type { ChatMessage, LeaderboardRow, Match } from "../types";
 
+// Live chat messages kept on top of the history the Chat tab loads.
+const CHAT_KEPT = 200;
 // Past this much scrolling the scoreboard folds to one line.
 const COMPACT_AFTER_PX = 40;
 
@@ -35,6 +38,8 @@ export function MatchScreen() {
   const [scored, setScored] = useState(0);
   // The latest standings sent live, for the Leaderboard tab; null until the first one arrives.
   const [standings, setStandings] = useState<LeaderboardRow[] | null>(null);
+  // Chat messages sent live since the screen opened, kept while another tab is open.
+  const [chats, setChats] = useState<ChatMessage[]>([]);
   const body = useRef<HTMLElement>(null);
   // Read by the live handlers, which must not reconnect each time the user scrolls.
   const scrolled = useRef(false);
@@ -93,6 +98,7 @@ export function MatchScreen() {
         setStandings(rows);
         setScored((count) => count + 1);
       },
+      onChat: (message) => setChats((list) => [...list, message].slice(-CHAT_KEPT)),
     });
   }, [id, since, add, fillIn]);
 
@@ -131,14 +137,14 @@ export function MatchScreen() {
       )}
       {state.kind === "ready" && (
         <Ready match={state.match} balls={state.balls} since={state.since} live={live} compact={compact}
-          body={body} onScroll={onScroll} unseen={unseen} onTop={toTop} scored={scored} standings={standings} />
+          body={body} onScroll={onScroll} unseen={unseen} onTop={toTop} scored={scored} standings={standings} chats={chats} />
       )}
       <TabBar matchId={id} />
     </div>
   );
 }
 
-function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onTop, scored, standings }: {
+function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onTop, scored, standings, chats }: {
   match: Match;
   balls: Ball[];
   since: number;
@@ -150,6 +156,7 @@ function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onT
   onTop: () => void;
   scored: number;
   standings: LeaderboardRow[] | null;
+  chats: ChatMessage[];
 }) {
   const view = useMemo(() => matchView(match, balls), [match, balls]);
   const items = useMemo(() => feedItems(match, balls), [match, balls]);
@@ -167,6 +174,7 @@ function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onT
           <Route index element={<Feed items={items} freshAfter={since} />} />
           <Route path="predict" element={<Predict match={match} balls={balls} scored={scored} />} />
           <Route path="leaderboard" element={<Leaderboard matchId={match.id} live={standings} />} />
+          <Route path="chat" element={<Chat matchId={match.id} live={chats} />} />
           <Route path="*" element={<EmptyState><p>Coming soon</p></EmptyState>} />
         </Routes>
       </main>
