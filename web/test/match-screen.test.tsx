@@ -78,7 +78,7 @@ test("before the first ball the feed says it is waiting", async () => {
   expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("No balls yet");
 });
 
-test("the tabs say which one is open, and the others are on their way", async () => {
+test("the tabs say which one is open, and switch the section below the scoreboard", async () => {
   fakeApi(list, { status: 200, body: { balls: played } });
   const ui = open();
 
@@ -86,9 +86,18 @@ test("the tabs say which one is open, and the others are on their way", async ()
   expect(within(tabs).getByRole("link", { name: "Feed" })).toHaveAttribute("aria-current", "page");
   await ui.click(within(tabs).getByRole("link", { name: "Ask" }));
   expect(within(tabs).getByRole("link", { name: "Ask" })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByText("Coming soon")).toBeInTheDocument();
+  expect(screen.getByText(/Ask about this match/)).toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Ball by ball, newest first" })).not.toBeInTheDocument();
   // The scoreboard stays on every tab.
   expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("14/1");
+});
+
+test("an unknown section of a match goes to its feed", async () => {
+  fakeApi(list, { status: 200, body: { balls: played } });
+  open("/match/demo/nowhere");
+  expect(await screen.findByRole("list", { name: "Ball by ball, newest first" })).toBeInTheDocument();
+  const tabs = screen.getByRole("navigation", { name: "Match sections" });
+  expect(within(tabs).getByRole("link", { name: "Feed" })).toHaveAttribute("aria-current", "page");
 });
 
 test("the back link goes to all matches", async () => {

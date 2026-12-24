@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
-import { Link, Route, Routes, useParams } from "react-router";
+import { Link, Navigate, Route, Routes, useParams } from "react-router";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { Ask } from "../components/Ask";
 import { Chat } from "../components/Chat";
 import { Feed } from "../components/Feed";
 import { Header } from "../components/Header";
 import { Leaderboard } from "../components/Leaderboard";
 import { Predict } from "../components/Predict";
 import { Scoreboard } from "../components/Scoreboard";
-import { EmptyState, ErrorState } from "../components/States";
+import { ErrorState } from "../components/States";
 import { TabBar } from "../components/TabBar";
 import { connectLive, type LiveState } from "../live";
 import { feedItems, matchView, type Ball } from "../match";
@@ -175,7 +176,8 @@ function Ready({ match, balls, since, live, compact, body, onScroll, unseen, onT
           <Route path="predict" element={<Predict match={match} balls={balls} scored={scored} />} />
           <Route path="leaderboard" element={<Leaderboard matchId={match.id} live={standings} />} />
           <Route path="chat" element={<Chat matchId={match.id} live={chats} />} />
-          <Route path="*" element={<EmptyState><p>Coming soon</p></EmptyState>} />
+          <Route path="ask" element={<Ask matchId={match.id} />} />
+          <Route path="*" element={<Navigate to={`/match/${match.id}`} replace />} />
         </Routes>
       </main>
     </>
