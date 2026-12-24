@@ -6,7 +6,7 @@ import { AuthProvider } from "../src/auth";
 import { MatchScreen } from "../src/screens/MatchScreen";
 import { balls } from "./balls";
 import { fakeApi, user } from "./fake-api";
-import { FakeSocket, fakeSockets } from "./fake-socket";
+import { acceptSocket, FakeSocket, fakeSockets } from "./fake-socket";
 
 beforeEach(() => fakeSockets());
 afterEach(() => localStorage.clear());
@@ -40,7 +40,7 @@ async function open(...more: { status: number; body?: unknown }[]) {
     </AuthProvider>,
   );
   await screen.findByRole("region", { name: "Scoreboard" });
-  act(() => FakeSocket.last.open());
+  await acceptSocket();
   return { fetch, ui: userEvent.setup() };
 }
 
