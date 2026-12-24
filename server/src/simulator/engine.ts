@@ -29,6 +29,9 @@ const TEAMS = [
    "Max Thornton", "Riley Dunn", "Oscar Finch", "Hugo Lane", "Zac Merrick"],
 ] as const;
 
+/** Every player in the demo match, for checking that AI lines name no one but the ball's own two. */
+export const PLAYERS: readonly string[] = TEAMS.flat();
+
 // [weight out of 100, runs added to the total, extra type, wicket]
 const OUTCOMES: [number, number, Ball["extraType"], boolean][] = [
   [33, 0, "none", false],

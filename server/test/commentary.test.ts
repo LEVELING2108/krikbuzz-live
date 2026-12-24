@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createCommentator, templateLine } from "../src/ai/commentary.js";
+import { createBatchCommentator, createCommentator, templateLine } from "../src/ai/commentary.js";
 import type { Generate } from "../src/ai/generate.js";
 import type { Ball } from "../src/matches/balls.js";
 
@@ -70,6 +70,12 @@ test.each([
   ["more than one line", "Four!\nWhat a shot."],
   ["an empty reply", "   "],
   ["a reply that is far too long", `Mehta ${"really ".repeat(40)}hits it`],
+  ["another player's name", "Mehta drives for 4 past Rohan Desai."],
+  ["another player's surname", "Mehta drives for 4, and Desai applauds."],
+  ["a free hit, which the ball data never says", "Mehta smashes 4 off the free hit!"],
+  ["what came before, which the ball data never says", "Thornton's first ball, and Mehta hits it for 4."],
+  ["a milestone, which the ball data never says", "Mehta brings up his fifty with a crisp 4."],
+  ["a partnership, which the ball data never says", "Mehta's 4 lifts the partnership nicely."],
 ])("the template is used when the AI line has %s, and the line is logged", async (_label, reply) => {
   const log = vi.spyOn(console, "warn").mockImplementation(() => {});
   expect(await createCommentator(fakeAi(reply).generate)(four)).toBe(templateLine(four));
@@ -113,4 +119,56 @@ test("once the per-minute budget is spent, the template is used without asking t
 test("a number in words is fine when it matches the runs", async () => {
   const commentate = createCommentator(fakeAi("Mehta clips it away for four.").generate);
   expect(await commentate(four)).toBe("Mehta clips it away for four.");
+});
+
+// Three balls nobody watched, as the batch gets them: each with its seq.
+const unwatched = [
+  { ...ball(1), seq: 11 },
+  { ...ball(4), seq: 12 },
+  { ...ball(0, "none", true), seq: 13 },
+];
+
+test("one AI call writes the lines for a batch of balls, each from that ball's facts only", async () => {
+  const ai = fakeAi(JSON.stringify([
+    "Mehta nudges Thornton for 1.",
+    "Mehta drives Thornton for 4!",
+    "Thornton gets Mehta, and he has to go.",
+  ]));
+  const lines = await createBatchCommentator(ai.generate)(unwatched);
+
+  expect(ai.calls).toHaveLength(1);
+  expect(JSON.parse(ai.calls[0]!.input)).toEqual([
+    { bowler: "Max Thornton", batter: "Aarav Mehta", runs: 1, result: "a single" },
+    { bowler: "Max Thornton", batter: "Aarav Mehta", runs: 4, result: "a FOUR" },
+    { bowler: "Max Thornton", batter: "Aarav Mehta", runs: 0, result: "OUT, the batter is dismissed", wicket: true },
+  ]);
+  expect(lines).toEqual(new Map([
+    [11, "Mehta nudges Thornton for 1."],
+    [12, "Mehta drives Thornton for 4!"],
+    [13, "Thornton gets Mehta, and he has to go."],
+  ]));
+});
+
+test("a line in the batch that breaks the rules is left out, and only that ball keeps its template", async () => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const ai = fakeAi("```json\n" + JSON.stringify(["Mehta takes 1.", "Mehta hits 4 off the free hit!", "Mehta is out."]) + "\n```");
+  const lines = await createBatchCommentator(ai.generate)(unwatched);
+  expect([...lines.keys()]).toEqual([11, 13]);
+  log.mockRestore();
+});
+
+test.each([
+  ["is not a list of lines", "Great over!"],
+  ["has the wrong number of lines", JSON.stringify(["Mehta takes 1.", "Mehta hits 4."])],
+  ["fails", new Error("quota used up")],
+])("when the AI's batch reply %s, no ball gets a line, and nothing throws", async (_label, reply) => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await createBatchCommentator(fakeAi(reply).generate)(unwatched)).toEqual(new Map());
+  warn.mockRestore();
+  error.mockRestore();
+});
+
+test("without an AI, a batch gets no lines", async () => {
+  expect(await createBatchCommentator(null)(unwatched)).toEqual(new Map());
 });

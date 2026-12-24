@@ -1,5 +1,6 @@
 import { RateLimiter } from "../chat/rate-limit.js";
 import type { Ball } from "../matches/balls.js";
+import { PLAYERS } from "../simulator/engine.js";
 import type { Generate } from "./generate.js";
 
 type BallFacts = Pick<Ball, "batter" | "bowler" | "runs" | "extraType" | "wicket">;
@@ -48,8 +49,9 @@ const INSTRUCTION = `You are a lively cricket commentator. Write one sentence of
 25 words, about the single ball described in the JSON input. Use only the facts given: the
 bowler, the batter, the runs the ball added and its result, plus the extra or the wicket when there
 is one. Describe only what happened, and do not invent details such as edges, fielders, the keeper
-or how the over went. Write any number as digits. Do not mention the score, totals, overs, records
-or anything else that is not in the facts. Plain text only.`;
+or how the over went. Write any number as digits. Do not mention the score, totals, overs, records, milestones,
+partnerships, free hits, other players, or what came before or after this ball: the facts do not
+say. Plain text only.`;
 
 const MAX_LENGTH = 200;
 
@@ -74,22 +76,14 @@ export function createCommentator(
     const fallback = templateLine(ball);
     if (!ai || !budget.take(0).allowed) return fallback;
 
-    // Only what happened: a "none" extra or a false wicket gets echoed back as "no extras".
-    const facts = {
-      bowler: ball.bowler,
-      batter: ball.batter,
-      runs: ball.runs,
-      result: resultOf(ball),
-      ...(ball.extraType !== "none" && { extra: ball.extraType }),
-      ...(ball.wicket && { wicket: true }),
-    };
+    const facts = factsOf(ball);
     try {
       const reply = await withTimeout(
         ai({ instruction: INSTRUCTION, input: JSON.stringify(facts), maxOutputTokens: 100 }),
         timeoutMs,
       );
       if ("refused" in reply) return fallback;
-      const line = checkedLine(reply.text, facts.runs);
+      const line = checkedLine(reply.text, ball);
       if (line) return line;
       console.warn("AI commentary line was rejected, so the template was used:", JSON.stringify(reply.text.slice(0, 300)));
       return fallback;
@@ -103,11 +97,101 @@ export function createCommentator(
 const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const NUMBER_WORDS = new RegExp(`\\b(${NUMBERS.join("|")})\\b`, "g");
 
-/** The AI's line if it is one short line whose numbers, in digits or words, all come from the facts,
- * and that does not call a scoring ball a dot ball, otherwise null. */
-function checkedLine(text: string, runs: number): string | null {
+/** What the AI is told about a ball: only what happened. A "none" extra or a false wicket would be
+ * echoed back as "no extras", so they are left out. */
+function factsOf(ball: BallFacts) {
+  return {
+    bowler: ball.bowler,
+    batter: ball.batter,
+    runs: ball.runs,
+    result: resultOf(ball),
+    ...(ball.extraType !== "none" && { extra: ball.extraType }),
+    ...(ball.wicket && { wicket: true }),
+  };
+}
+
+const BATCH_INSTRUCTION = `You are a lively cricket commentator. The input is a JSON list of balls.
+Write one sentence of commentary, at most 25 words, for each ball, from that ball's facts only:
+the bowler, the batter, the runs the ball added and its result, plus the extra or the wicket when
+there is one. Describe only what happened, and do not invent details such as edges, fielders, the
+keeper or how the over went. Write any number as digits. Do not mention the score, totals, overs,
+records, milestones, partnerships, free hits, other players, or what came before or after a ball:
+the facts do not say. Reply with a JSON list of strings, one per ball, in the same order, and
+nothing else.`;
+
+/**
+ * Commentary for balls nobody was watching, written in one AI call: far fewer calls than one per
+ * ball, so the free quotas cover every ball. Each line is checked like a live one. Returns the
+ * accepted lines by seq; a ball with no line keeps its template. Never throws.
+ */
+export function createBatchCommentator(
+  ai: Generate | null,
+  { timeoutMs = 60_000 }: { timeoutMs?: number } = {},
+): (balls: (BallFacts & { seq: number })[]) => Promise<Map<number, string>> {
+  return async (balls) => {
+    const lines = new Map<number, string>();
+    if (!ai || balls.length === 0) return lines;
+    try {
+      const reply = await withTimeout(
+        ai({
+          instruction: BATCH_INSTRUCTION,
+          input: JSON.stringify(balls.map(factsOf)),
+          maxOutputTokens: 200 + 60 * balls.length,
+        }),
+        timeoutMs,
+      );
+      if ("refused" in reply) return lines;
+      const texts = parseList(reply.text);
+      if (!texts || texts.length !== balls.length) {
+        console.warn(`AI batch commentary was not a list of ${balls.length} lines, so the templates stay`);
+        return lines;
+      }
+      balls.forEach((ball, i) => {
+        const line = checkedLine(texts[i]!, ball);
+        if (line) lines.set(ball.seq, line);
+      });
+      if (lines.size < balls.length) {
+        console.warn(`${balls.length - lines.size} of ${balls.length} AI batch lines were rejected, so those keep the template`);
+      }
+    } catch (error) {
+      console.error("AI batch commentary failed, so the templates stay:", (error as Error).message);
+    }
+    return lines;
+  };
+}
+
+/** A JSON list of strings, even inside a Markdown code block, or null. */
+function parseList(text: string): string[] | null {
+  const json = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+// Claims the ball data can never back up: what came before or after it, and the match around it.
+const NOT_IN_THE_DATA = new RegExp(
+  "\\b(free hit|first|last|second|third|previous|next|again|another|fifty|half-century|century|hundred|" +
+    "milestone|record|partnership|career|debut|season|today|innings|target|chase)\\b",
+  "i",
+);
+
+/**
+ * The AI's line if it is one short line whose numbers, in digits or words, all come from the facts,
+ * that names no player but the ball's batter and bowler, makes no claim the ball data can't back up,
+ * and does not call a scoring ball a dot ball. Otherwise null.
+ */
+export function checkedLine(text: string, ball: BallFacts): string | null {
+  const { runs } = ball;
   const line = text.trim().replace(/^["']|["']$/g, "").trim();
   if (!line || line.length > MAX_LENGTH || /\n/.test(line)) return null;
+  if (NOT_IN_THE_DATA.test(line)) return null;
+  const others = PLAYERS.filter((name) => name !== ball.batter && name !== ball.bowler);
+  const own = new Set([ball.batter, ball.bowler].flatMap((name) => name.split(" ")));
+  const named = others.flatMap((name) => name.split(" ")).filter((part) => !own.has(part));
+  if (named.some((part) => new RegExp(`\\b${part}\\b`).test(line))) return null;
   const digits = (line.match(/\d+/g) ?? []).map(Number);
   const words = (line.toLowerCase().match(NUMBER_WORDS) ?? []).map((word) => NUMBERS.indexOf(word));
   if (runs > 0 && /\b(dot ball|maiden)\b/i.test(line)) return null;

@@ -84,6 +84,12 @@ Chat moderation and Ask the match ask Gemini first, then Groq, then OpenRouter, 
 | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL`, default `google/gemma-4-26b-a4b-it:free` |
 | `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` | `CLOUDFLARE_MODEL`, default `@cf/meta/llama-3.1-8b-instruct-fp8-fast` |
 
-Commentary uses the AI only for balls someone is watching: while at least one fan has the match open, every ball goes to the AI (up to 30 a minute). Balls bowled while nobody is watching get the line built from the ball, so the free daily quotas are spent on real viewers and not on an empty room.
+Every ball gets an AI commentary line, and the feed never waits for one:
+
+- While at least one fan has the match open, each ball goes to the AI as it is bowled (up to 30 a minute).
+- A ball nobody is watching first gets a line built from the ball. When its innings ends, one AI call writes the lines for all such balls of the innings at once, and they replace the built lines. That is about 500 AI calls a day instead of one per ball, about 30,000, which no free quota covers. Batches ask Gemini first, then Cloudflare, Groq and OpenRouter, with 30 seconds each.
+- A watched ball whose AI line failed joins the next batch.
+- Every AI line is checked before it is used. It must name no player but the ball's batter and bowler, use only the ball's own numbers, and make no claim the ball data can't support (free hits, milestones, partnerships, what came before or after). A line that fails keeps the built line.
+- If no provider answers, for example when every free quota is used up, the built line stays. Balls bowled just before a restart keep it too, because their innings' batch is lost.
 
 On free tiers, providers may keep what is sent to them and use it to improve their products. That means chat messages and ball details, so don't put personal information in chat.
