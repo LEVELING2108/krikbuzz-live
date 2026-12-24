@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -267,19 +267,19 @@ test("each section has a heading, a named main area and a tab title, so screen r
 
   expect(await screen.findByRole("heading", { level: 1, name: "India v Australia: Feed" })).toBeInTheDocument();
   expect(screen.getByRole("main", { name: "Feed" })).toBeInTheDocument();
-  expect(document.title).toBe("Feed · India v Australia · Krikbuzz Live");
+  await waitFor(() => expect(document.title).toBe("Feed · India v Australia · Krikbuzz Live"));
 
   await ui.click(within(screen.getByRole("navigation", { name: "Match sections" })).getByRole("link", { name: "Leaderboard" }));
   expect(screen.getByRole("heading", { level: 1, name: "India v Australia: Leaderboard" })).toBeInTheDocument();
   expect(screen.getByRole("main", { name: "Leaderboard" })).toBeInTheDocument();
-  expect(document.title).toBe("Leaderboard · India v Australia · Krikbuzz Live");
+  await waitFor(() => expect(document.title).toBe("Leaderboard · India v Australia · Krikbuzz Live"));
 });
 
 test("an unknown match has its own tab title", async () => {
   fakeApi({ status: 200, body: { matches: [] } });
   open("/match/nope");
   await screen.findByRole("heading", { name: "Match not found" });
-  expect(document.title).toBe("Match not found · Krikbuzz Live");
+  await waitFor(() => expect(document.title).toBe("Match not found · Krikbuzz Live"));
 });
 
 /** A window this many pixels tall, as far as CSS media queries go. */

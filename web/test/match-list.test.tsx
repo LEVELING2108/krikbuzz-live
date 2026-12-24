@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useParams } from "react-router";
 import { expect, test, vi } from "vitest";
@@ -77,5 +77,5 @@ test("the tab's title says this is the match list", async () => {
   fakeApi({ status: 200, body: { matches: [demo(1)] } });
   open();
   await screen.findByRole("heading", { name: "Matches" });
-  expect(document.title).toBe("Matches · Krikbuzz Live");
+  await waitFor(() => expect(document.title).toBe("Matches · Krikbuzz Live"));
 });
