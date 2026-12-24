@@ -310,3 +310,30 @@ test("on a tall screen, Chat keeps the full scoreboard", async () => {
   open("/match/demo/chat");
   expect(await screen.findByRole("region", { name: "Scoreboard" })).toHaveTextContent("This over");
 });
+
+/** Gives the section below the scoreboard a size, as a browser would, then scrolls it. */
+function scrollSection(overflowPx: number, scrollTop: number) {
+  const section = screen.getByRole("main");
+  Object.defineProperty(section, "clientHeight", { value: 300, configurable: true });
+  Object.defineProperty(section, "scrollHeight", { value: 300 + overflowPx, configurable: true });
+  Object.defineProperty(section, "scrollTop", { value: scrollTop, writable: true, configurable: true });
+  // The full scoreboard's height on a phone.
+  Object.defineProperty(screen.getByRole("region", { name: "Scoreboard" }), "offsetHeight", { value: 204, configurable: true });
+  fireEvent.scroll(section);
+}
+
+test("a section only a little taller than the screen keeps the full scoreboard, so scrolling doesn't snap back", async () => {
+  await watching();
+  // Folding would free 156 px, more than the 100 px there is to scroll, so everything would fit
+  // and the browser would jump back to the top, unfolding it again, over and over.
+  scrollSection(100, 50);
+  expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("This over");
+});
+
+test("a long section folds the scoreboard once scrolled, and unfolds it back at the top", async () => {
+  await watching();
+  scrollSection(300, 50);
+  expect(screen.getByRole("region", { name: "Scoreboard" })).not.toHaveTextContent("This over");
+  scrollSection(300, 0);
+  expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("This over");
+});
