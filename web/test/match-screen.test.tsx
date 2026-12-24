@@ -190,6 +190,24 @@ test("a ball that arrives goes on top of the feed and into the score", async () 
   expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("18/1");
 });
 
+test("a page left open keeps only the match being played and the one before it", async () => {
+  await watching();
+  const first = played[0]!.commentary!;
+  const arrive = (innings: number, line: string) =>
+    act(() => FakeSocket.last.receive({ type: "ball", ...ball(innings, 1, 1, 1, "none", false, line) }));
+
+  arrive(2, "Australia start the chase.");
+  arrive(3, "A new match begins.");
+  // The match before the one being played still shows how it went.
+  expect(screen.getByText(first)).toBeInTheDocument();
+
+  arrive(5, "And another one.");
+  expect(screen.queryByText(first)).not.toBeInTheDocument();
+  expect(screen.queryByText("Australia start the chase.")).not.toBeInTheDocument();
+  expect(screen.getByText("A new match begins.")).toBeInTheDocument();
+  expect(screen.getByText("And another one.")).toBeInTheDocument();
+});
+
 test("a commentary line replaces the one still coming", async () => {
   await watching();
   act(() => FakeSocket.last.receive({ type: "commentary", matchId: "demo", ballSeq: played[6]!.seq, commentary: "Nudged away for one." }));

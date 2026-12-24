@@ -112,6 +112,20 @@ test("when no AI answers, or none is set up, the fan is told to try later", asyn
   log.mockRestore();
 });
 
+test("if the AI takes longer than the time limit, the fan is told to try later", async () => {
+  await bowlSomeBalls();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const app = createApp({
+    pool: db.pool, jwtSecret, simulator: new Simulator(db.pool),
+    ai: () => new Promise(() => {}), askTimeoutMs: 50,
+  });
+  const res = await request(app).post("/api/matches/demo/ask")
+    .set("Authorization", `Bearer ${asha}`).send({ question: "Score?" });
+  expect(res.status).toBe(503);
+  expect(res.body).toEqual({ error: "Ask the match is unavailable right now" });
+  log.mockRestore();
+});
+
 test.each([
   [{}],
   [{ question: "   " }],

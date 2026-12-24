@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { announcement, badge, feedItems, matchView, overLabel } from "../src/match";
+import { announcement, badge, feedItems, matchView, overLabel, recentBalls } from "../src/match";
 import { ball, balls } from "./balls";
 
 const teams = { teamA: "India", teamB: "Australia" };
@@ -108,4 +108,17 @@ test("screen readers hear the innings break and the result", () => {
     "Wicket! 1.5, Max Thornton to Aarav Mehta. India 6 all out. Innings break: Australia need 7 to win.",
   );
   expect(announcement(teams, [...india, ...balls(2, [4, 3])])).toBe("Australia 7 for 0. Australia won by 10 wickets.");
+});
+
+test("only the match being played and the one before it are kept", () => {
+  const older = [...balls(1, [1, 2]), ...balls(2, [3])];
+  const previous = [...balls(3, [4, 0]), ...balls(4, [6])];
+  const firstInnings = balls(5, [1]);
+  expect(recentBalls([...older, ...previous, ...firstInnings])).toEqual([...previous, ...firstInnings]);
+
+  const secondInnings = balls(6, [2]);
+  expect(recentBalls([...older, ...previous, ...firstInnings, ...secondInnings]))
+    .toEqual([...previous, ...firstInnings, ...secondInnings]);
+  expect(recentBalls([...previous, ...firstInnings])).toEqual([...previous, ...firstInnings]);
+  expect(recentBalls([])).toEqual([]);
 });
