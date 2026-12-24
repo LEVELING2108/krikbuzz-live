@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { badge, feedItems, matchView, overLabel } from "../src/match";
+import { announcement, badge, feedItems, matchView, overLabel } from "../src/match";
 import { ball, balls } from "./balls";
 
 const teams = { teamA: "India", teamB: "Australia" };
@@ -89,4 +89,23 @@ test("before the first ball there is nothing to count", () => {
     situation: "India bat first · Australia bowl", batter: null, bowler: null, thisOver: [],
   });
   expect(feedItems(teams, [])).toEqual([]);
+});
+
+test("screen readers hear fours, sixes, wickets and the end of each over, with the score; not every ball", () => {
+  const upTo = (index: number) => announcement(teams, firstOver.slice(0, index + 1));
+  expect(upTo(0)).toBeNull(); // a single
+  expect(upTo(1)).toBeNull(); // a wide
+  expect(upTo(2)).toBe("Four, 0.2. India 6 for 0.");
+  expect(upTo(3)).toBe("Wicket! 0.3, Max Thornton to Aarav Mehta. India 6 for 1.");
+  expect(upTo(4)).toBeNull(); // no run
+  expect(upTo(5)).toBe("Six, 0.5. India 12 for 1.");
+  expect(upTo(6)).toBe("End of over 1: 13 runs. India 13 for 1.");
+  expect(announcement(teams, [])).toBeNull();
+});
+
+test("screen readers hear the innings break and the result", () => {
+  expect(announcement(teams, india)).toBe(
+    "Wicket! 1.5, Max Thornton to Aarav Mehta. India 6 all out. Innings break: Australia need 7 to win.",
+  );
+  expect(announcement(teams, [...india, ...balls(2, [4, 3])])).toBe("Australia 7 for 0. Australia won by 10 wickets.");
 });
