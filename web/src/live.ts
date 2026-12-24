@@ -1,5 +1,5 @@
 import type { Ball } from "./match";
-import type { LeaderboardRow } from "./types";
+import type { ChatMessage, LeaderboardRow } from "./types";
 
 /** live: connected. reconnecting: dropped and trying again. gone: the server refused the request. */
 export type LiveState = "live" | "reconnecting" | "gone";
@@ -13,6 +13,7 @@ interface Options {
   onState: (state: LiveState) => void;
   /** An over has been scored: the server sends the new standings. */
   onLeaderboard?: (rows: LeaderboardRow[]) => void;
+  onChat?: (message: ChatMessage) => void;
 }
 
 const FIRST_WAIT_MS = 1000;
@@ -25,7 +26,7 @@ const REFUSED = 1008;
  * Follows a match's balls over the WebSocket. After a drop it reconnects on its own from the last
  * ball seen, so missed balls arrive in order and none arrives twice. Returns a function that stops it.
  */
-export function connectLive({ matchId, since, onBall, onCommentary, onState, onLeaderboard }: Options): () => void {
+export function connectLive({ matchId, since, onBall, onCommentary, onState, onLeaderboard, onChat }: Options): () => void {
   let lastSeq = since;
   let failures = 0;
   let socket: WebSocket | null = null;
@@ -51,7 +52,7 @@ export function connectLive({ matchId, since, onBall, onCommentary, onState, onL
     };
     ws.onmessage = (event: MessageEvent<string>) => {
       let message: {
-        type?: string; seq?: number; ballSeq?: number; commentary?: string; leaderboard?: LeaderboardRow[];
+        type?: string; seq?: number; ballSeq?: number; commentary?: string; leaderboard?: LeaderboardRow[]; message?: ChatMessage;
       };
       try {
         message = JSON.parse(event.data);
@@ -65,6 +66,8 @@ export function connectLive({ matchId, since, onBall, onCommentary, onState, onL
         onCommentary(message.ballSeq, message.commentary);
       } else if (message.type === "leaderboard" && Array.isArray(message.leaderboard)) {
         onLeaderboard?.(message.leaderboard);
+      } else if (message.type === "chat" && message.message) {
+        onChat?.(message.message);
       }
     };
     ws.onclose = (event: CloseEvent) => {

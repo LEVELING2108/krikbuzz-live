@@ -26,3 +26,12 @@ export interface LeaderboardRow {
   /** Picks in the right bucket. */
   correct: number;
 }
+
+/** A fan chat message. */
+export interface ChatMessage {
+  id: number;
+  userId: number;
+  name: string;
+  text: string;
+  createdAt: string;
+}

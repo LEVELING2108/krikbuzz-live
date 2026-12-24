@@ -34,3 +34,11 @@ test("an error without a message, or no connection, still gets a readable one", 
   globalThis.fetch = (async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch;
   await expect(api("/api/matches")).rejects.toMatchObject({ status: 0, message: "No connection. Check your internet and try again." });
 });
+
+test("a refusal to slow down says how many seconds to wait", async () => {
+  fakeApi({ status: 429, body: { error: "Slow down" }, headers: { "Retry-After": "6" } });
+  await expect(api("/api/matches/demo/chat", { method: "POST", body: {} }))
+    .rejects.toMatchObject({ status: 429, retryAfter: 6 });
+  fakeApi({ status: 409, body: { error: "No" } });
+  await expect(api("/api/x")).rejects.toMatchObject({ retryAfter: null });
+});
