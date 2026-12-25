@@ -34,6 +34,8 @@ the `demo` match.
 | G1 Two instances with Redis | Done | With `REDIS_URL` set: 2 instances share the port; Redis pub/sub carries every message for fans between them, a Redis lock keeps one simulator running, and the chat and Ask limits are counted across both. See ARCHITECTURE.md |
 | G2 AI innings summary | Done | When an innings ends: a summary and 3 highlights, written from computed facts only, stored once and shown in the feed under the innings break; a built summary is used if the AI fails or adds a number or name not in the facts |
 | Bonus: voice Ask the match | Done | Mic button on the Ask tab: the browser's speech recognition (Chrome, Edge, Safari) fills the question and sends it to the same `/ask`; hidden where the browser has none |
+| Bonus: push notifications for wickets | Done | "Wicket alerts" switch under the match card, for a logged-in fan: the browser subscribes with its push service and the server pushes "Wicket! India 44/2" with the bowler, batter and overs when a wicket falls, for 2 hours. Tapping the alert opens the match. Needs `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; without them there is no switch |
+| Bonus: offline scorecard (PWA) | Done | Installable (manifest and icons). A hand-written service worker (`web/public/sw.js`) keeps the app and the last good copy of the match list, balls and summaries; offline, the match opens with its last score and says "You're offline · last ball at 15:42" |
 
 Interpretation: the brief scores 3 points for "the next one" bucket. We give 3 for either bucket
 next to the right one (for `6-10`, both `0-5` and `11+`).
@@ -167,6 +169,7 @@ Render builds the web client and the server, and the server serves the built cli
    - `DATABASE_CA_CERT`: the full CA certificate from Aiven, including the `BEGIN` and `END` lines
    - `SEED_ADMIN_PASSWORD` and `SEED_FAN_PASSWORD`: 8 or more characters each
    - `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`: optional, see below
+   - `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`: optional, they turn on wicket alerts. Make a pair with `cd server && npx web-push generate-vapid-keys`, and keep the private key only in Render
 4. Point an uptime monitor at `/api/health`, every 5 minutes. Render's free plan puts a service to sleep after 15 minutes without traffic.
 
 ### AI providers

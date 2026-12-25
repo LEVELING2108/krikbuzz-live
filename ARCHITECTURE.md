@@ -19,8 +19,9 @@ flowchart LR
     Sim["Ball simulator<br/>one ball every 2.9 s"]
     AI["AI provider chain<br/>commentary, moderation, Ask"]
   end
+  Push["Browser push services<br/>(Google, Mozilla, Apple, Microsoft)"]
 
-  DB[("Postgres on Aiven<br/>users, matches, balls,<br/>predictions, chat_messages,<br/>innings_summaries")]
+  DB[("Postgres on Aiven<br/>users, matches, balls,<br/>predictions, chat_messages,<br/>innings_summaries,<br/>push_subscriptions")]
   LLM["Gemini, Groq, OpenRouter,<br/>Cloudflare Workers AI"]
   Redis[("Valkey (Redis) on Aiven<br/>pub/sub, simulator lock,<br/>chat and Ask limits")]
 
@@ -34,6 +35,8 @@ flowchart LR
   API -- "moderate chat, answer Ask" --> AI
   AI --> LLM
   Hub <-- "messages for fans,<br/>between instances" --> Redis
+  Sim -- "4. wicket: alert subscribed fans" --> Push
+  Push -- "notification, shown by<br/>the service worker" --> Web
 ```
 
 ## How a ball travels
@@ -78,6 +81,24 @@ Replay on reconnect reads Postgres, so it works the same on either instance. Eac
 WebSocket connection carries an `X-Instance` header naming the instance, which the load test
 counts. Deleting `REDIS_URL` goes back to one instance.
 
+**Wicket alerts (bonus).** A logged-in fan turns them on with the switch under the match card.
+The browser asks to show notifications, subscribes with its push service using the server's
+public key (`GET /api/push/key`), and the client sends that subscription to
+`POST /api/matches/:id/push`. The server keeps it only if the endpoint is on a known push service
+(Google, Mozilla, Apple, Microsoft), so it can never be made to send requests elsewhere. When the
+simulator bowls a wicket, the instance bowling it (so each wicket is alerted once) sends every
+subscription younger than 2 hours a payload with the score, the bowler, the batter and the overs,
+signed with the private key (`server/src/push/alerts.ts`). A subscription the push service says is
+gone (404 or 410) is deleted. The service worker shows the alert, with one tag per match so a new
+wicket replaces the last, and tapping it opens the match. `DELETE` turns them off.
+
+**Offline (bonus).** `web/public/sw.js` is a hand-written service worker, registered in the built
+app only. At install it saves the page and the files it loads. Pages come from the network first,
+falling back to the saved page; hashed files under `/assets/` from the cache first; the match list,
+the balls and the summaries from the network first, keeping the last good copy. Logins, anything
+sent, a fan's own predictions and the WebSocket are never cached. Offline, the match screen shows
+the last saved score and says when its last ball was bowled.
+
 **The web client** keeps only the match being played and the one before it, works the scoreboard
 out from the balls it has (`web/src/match.ts`), and reconnects with backoff from 1 to 15 seconds.
 
@@ -91,6 +112,7 @@ out from the balls it has (`web/src/match.ts`), and reconnects with backoff from
 | `predictions` | `user_id`, `match_id`, `innings`, `over`, `bucket`, `points` | primary key `(user_id, match_id, innings, over)`: one prediction per fan per over; `bucket` is `0-5`, `6-10` or `11+`; `points` is 0, 3 or 10, null until the over is scored |
 | `chat_messages` | `id`, `match_id`, `user_id`, `text`, `created_at` | index on `(match_id, id)` |
 | `innings_summaries` | `match_id`, `innings`, `summary`, `highlights`, `created_at` | primary key `(match_id, innings)`: one summary per innings, the first one stored wins; `highlights` holds exactly 3 |
+| `push_subscriptions` | `endpoint`, `user_id`, `match_id`, `p256dh`, `auth`, `created_at` | primary key `endpoint`: one per browser, turning on again refreshes `created_at`; index on `(match_id, created_at)`; deleted with the user |
 
 The demo match loops forever, so `seq` keeps growing across loops and is never reset. Innings
 1 and 2 are the first loop, 3 and 4 the next, and so on. The scoreboard, the result and the facts
