@@ -135,8 +135,8 @@ in step.
   or no answer, becomes "I can only answer from this match's data". 5 questions a minute per fan;
   up to 10 seconds for the AI.
 - **Commentary**: each AI line is checked against its ball before use (`checkedLine` in
-  `server/src/ai/commentary.ts`): only the ball's own numbers and players, and nothing the ball
-  data doesn't have. A line that fails is replaced by one built from the ball.
+  `server/src/ai/commentary.ts`): only the ball's own numbers and players, no extra or wicket the
+  ball didn't have, and nothing the ball data doesn't have. A line that fails is replaced by one built from the ball.
 
 ## Trade-offs
 
