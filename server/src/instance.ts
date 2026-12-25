@@ -6,7 +6,9 @@ import { createGemini } from "./ai/gemini.js";
 import { createOpenAiCompatible } from "./ai/openai-compatible.js";
 import { aiModerator, createModerator } from "./chat/moderation.js";
 import { createPool } from "./db/pool.js";
+import webpush from "web-push";
 import { runWhileLeader } from "./live/leader.js";
+import { createWicketAlerts } from "./push/alerts.js";
 import { connectRedis } from "./live/redis.js";
 import { createLiveServer } from "./server.js";
 import { createSummarizer } from "./summary/summary.js";
@@ -21,6 +23,8 @@ if (jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 chara
 const LEADER_TIMING = { ttlMs: 10_000, renewMs: 3000 };
 const shared = process.env.REDIS_URL ? await connectRedis(process.env.REDIS_URL) : null;
 if (shared) console.log(`Instance ${shared.instance} connected to Redis`);
+// Two instances, and two more during a deploy, share the database's connections.
+const pool = createPool(undefined, undefined, shared ? 4 : 8);
 
 // Providers are tried in this order. One without a key is left out. With no keys at all, chat
 // uses the word filter alone and commentary uses the template.
@@ -116,9 +120,27 @@ const webBuild = fileURLToPath(new URL("../../web/dist", import.meta.url));
 const webDir = existsSync(`${webBuild}/index.html`) ? webBuild : null;
 console.log(webDir ? `Serving the web app from ${webDir}` : "No web build found: serving the API only");
 
+// Bonus: wicket alerts, on when both push keys are set (create them with `npx web-push
+// generate-vapid-keys`). The subject tells push services whom to contact about this sender.
+const pushKeys = env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+  ? { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY }
+  : null;
+if (pushKeys) {
+  webpush.setVapidDetails(env.VAPID_SUBJECT || "https://github.com/LEVELING2108/krikbuzz-live", pushKeys.publicKey, pushKeys.privateKey);
+}
+console.log(pushKeys ? "Wicket alerts are on" : "No push keys are set: wicket alerts are off");
+const alertWicket = pushKeys
+  ? createWicketAlerts({
+      pool,
+      // A wicket alert is stale after a minute: the push service drops it rather than deliver it late.
+      send: async (subscription, payload) => void (await webpush.sendNotification(subscription, payload, { TTL: 60, urgency: "high" })),
+      // The demo match never ends, so a fan's alerts stop by themselves after 2 hours.
+      forMs: 2 * 60 * 60 * 1000,
+    })
+  : undefined;
+
 const { server, hub, simulator } = createLiveServer({
-  // Two instances, and two more during a deploy, share the database's connections.
-  pool: createPool(undefined, undefined, shared ? 4 : 8),
+  pool,
   jwtSecret,
   moderator,
   ai,
@@ -129,6 +151,8 @@ const { server, hub, simulator } = createLiveServer({
   bus: shared?.bus,
   limits: shared?.limits,
   instance: shared?.instance ?? null,
+  alertWicket,
+  pushPublicKey: pushKeys?.publicKey ?? null,
 });
 let leader: ReturnType<typeof runWhileLeader> | null = null;
 
