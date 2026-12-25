@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, test } from "vitest";
 import type { LiveMessage } from "../src/live/bus.js";
-import { connectRedis, type RedisShared } from "../src/live/redis.js";
+import { connectRedis, redisReachable, type RedisShared } from "../src/live/redis.js";
 
 // Deliberately ignores REDIS_URL, so tests can never touch a real Redis: the local one from
 // docker-compose.yml (also started in CI).
@@ -78,4 +78,20 @@ test("one instance holds the lock until it lets go or stops renewing it", async 
   // B can't let go of a lock it no longer holds.
   await lockB.release();
   expect(await lockB.hold()).toBe(false);
+});
+
+test("an unreachable Redis is reported quickly, so the server can start as one instance", async () => {
+  const startedAt = Date.now();
+  // Nothing listens on port 1.
+  expect(await redisReachable("redis://127.0.0.1:1", 1000)).toBe(false);
+  expect(Date.now() - startedAt).toBeLessThan(3000);
+  expect(await redisReachable(url, 1000)).toBe(true);
+});
+
+test("when Redis is lost, the limits let fans through rather than fail", async () => {
+  const [a] = await twoInstances();
+  const limiter = a.limits.limiter("chat", 5, 10_000);
+  await a.close();
+  opened = opened.filter((shared) => shared !== a);
+  expect(await limiter.take(7)).toEqual({ allowed: true });
 });

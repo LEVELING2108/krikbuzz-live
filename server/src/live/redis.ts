@@ -44,6 +44,27 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) 
 return 0`;
 
 /**
+ * Whether Redis answers within timeoutMs. Checked before starting 2 instances: if Redis is down,
+ * the server starts as one instance instead of waiting, so the live link stays up.
+ */
+export async function redisReachable(url: string, timeoutMs: number): Promise<boolean> {
+  const client = createClient({ url, socket: { connectTimeout: timeoutMs, reconnectStrategy: false } });
+  client.on("error", () => {}); // The result says what happened.
+  let timer: NodeJS.Timeout | undefined;
+  const giveUp = new Promise<false>((resolve) => (timer = setTimeout(() => resolve(false), timeoutMs)));
+  try {
+    const answered = client.connect().then(async () => (await client.ping()) === "PONG");
+    return await Promise.race([answered, giveUp]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    // A client that never connected is already closed, and says so by throwing.
+    if (client.isOpen) client.destroy();
+  }
+}
+
+/**
  * Connects to Redis (or Valkey): one connection for commands, and one that only listens, as Redis
  * requires for pub/sub. `rediss://` URLs, as Aiven gives, use TLS.
  */
@@ -84,11 +105,17 @@ export async function connectRedis(url: string, { prefix = "krikbuzz" } = {}): P
     limiter(name, limit, windowMs) {
       return {
         async take(key) {
-          const wait = Number(await client.eval(TAKE, {
-            keys: [`${prefix}:limit:${name}:${key}`],
-            arguments: [String(windowMs), String(limit), randomUUID()],
-          }));
-          return wait === 0 ? { allowed: true } : { allowed: false, retryAfterMs: wait };
+          try {
+            const wait = Number(await client.eval(TAKE, {
+              keys: [`${prefix}:limit:${name}:${key}`],
+              arguments: [String(windowMs), String(limit), randomUUID()],
+            }));
+            return wait === 0 ? { allowed: true } : { allowed: false, retryAfterMs: wait };
+          } catch (error) {
+            // Without Redis the count can't be shared: let the fan through rather than fail the request.
+            console.error(`Redis: ${name} limit not counted:`, error instanceof Error ? error.message : error);
+            return { allowed: true };
+          }
         },
       };
     },
@@ -108,7 +135,7 @@ export async function connectRedis(url: string, { prefix = "krikbuzz" } = {}): P
     limits,
     lock,
     async close() {
-      await Promise.allSettled([listener.quit(), client.quit()]);
+      await Promise.allSettled([listener.close(), client.close()]);
     },
   };
 }
