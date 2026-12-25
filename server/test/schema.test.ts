@@ -43,6 +43,7 @@ test("each migration is applied once, even when two runs start together", async 
     "002_demo_match.sql",
     "003_balls_innings_index.sql",
     "004_innings_summaries.sql",
+    "005_push_subscriptions.sql",
   ]);
   expect(await migrate(db.pool)).toEqual([]);
 });

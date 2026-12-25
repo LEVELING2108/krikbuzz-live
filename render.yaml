@@ -27,6 +27,11 @@ services:
       # G1: set to the Valkey (Redis) service URI to run 2 instances; leave unset for one.
       - key: REDIS_URL
         sync: false
+      # Bonus: wicket alerts. Both keys from `npx web-push generate-vapid-keys`; unset turns them off.
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
       - key: SEED_ADMIN_PASSWORD
         sync: false
       - key: SEED_FAN_PASSWORD

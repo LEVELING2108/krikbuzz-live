@@ -4,6 +4,7 @@ import { api } from "../api";
 import { Header } from "../components/Header";
 import { EmptyState, ErrorState } from "../components/States";
 import { StatusPill, statusWord } from "../components/StatusPill";
+import { pushSupported, WicketAlerts } from "../components/WicketAlerts";
 import { useTitle } from "../title";
 import { battingTeam, type Match } from "../types";
 
@@ -16,6 +17,9 @@ type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; matches:
 export function MatchList() {
   useTitle("Matches");
   const [state, setState] = useState<State>({ kind: "loading" });
+  // The server's key for wicket alerts; null while unknown, or when alerts aren't set up.
+  const [alertKey, setAlertKey] = useState<string | null>(null);
+  const ready = state.kind === "ready";
 
   const load = useCallback(async (quietly = false) => {
     if (!quietly) setState({ kind: "loading" });
@@ -36,6 +40,16 @@ export function MatchList() {
     return () => clearInterval(timer);
   }, [load]);
 
+  // Asked once the matches show, and only by a browser that can get alerts at all.
+  useEffect(() => {
+    if (!ready || !pushSupported()) return;
+    let current = true;
+    api<{ publicKey: string }>("/api/push/key").then(({ publicKey }) => current && setAlertKey(publicKey), () => {});
+    return () => {
+      current = false;
+    };
+  }, [ready]);
+
   return (
     <>
       <Header />
@@ -49,7 +63,12 @@ export function MatchList() {
         {state.kind === "ready" && state.matches.length > 0 && (
           <>
             <ul className="cards">
-              {state.matches.map((match) => <li key={match.id}><MatchCard match={match} /></li>)}
+              {state.matches.map((match) => (
+                <li key={match.id}>
+                  <MatchCard match={match} />
+                  {alertKey && <WicketAlerts match={match} serverKey={alertKey} />}
+                </li>
+              ))}
             </ul>
             <p className="muted small">Tap a match to follow it ball by ball.</p>
           </>

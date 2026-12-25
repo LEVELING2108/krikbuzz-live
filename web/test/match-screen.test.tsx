@@ -9,7 +9,11 @@ import { fakeApi, fakeSummaries, user } from "./fake-api";
 import { acceptSocket, FakeSocket, fakeSockets } from "./fake-socket";
 
 beforeEach(() => fakeSockets());
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 function open(path = "/match/demo") {
   render(
@@ -249,6 +253,32 @@ test("when the connection drops the scoreboard says it is reconnecting, then liv
   await act(() => new Promise((resolve) => setTimeout(resolve, 1050)));
   await acceptSocket();
   expect(within(board).getByRole("status")).toHaveTextContent("Live");
+});
+
+test("offline, the match says so and when the last ball shown was bowled; back online, the note goes", async () => {
+  // A fixed zone, so the last ball (10:12 UTC) reads as a known time.
+  vi.stubEnv("TZ", "Asia/Kolkata");
+  const last = { ...played.at(-1)!, createdAt: "2026-12-24T10:12:00.000Z" };
+  fakeApi(list, { status: 200, body: { balls: [...played.slice(0, -1), last] } });
+  open();
+  await screen.findByRole("region", { name: "Scoreboard" });
+  expect(screen.queryByText(/offline/)).not.toBeInTheDocument();
+
+  const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  act(() => void window.dispatchEvent(new Event("offline")));
+  // A status, so screen readers hear it too.
+  expect(screen.getByText("You're offline · last ball at 15:42")).toHaveAttribute("role", "status");
+
+  onLine.mockReturnValue(true);
+  act(() => void window.dispatchEvent(new Event("online")));
+  expect(screen.queryByText(/offline/)).not.toBeInTheDocument();
+});
+
+test("opened offline, the note shows from the start", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  fakeApi(list, { status: 200, body: { balls: played } });
+  open();
+  expect(await screen.findByText(/^You're offline · last ball at \d\d:\d\d$/)).toBeInTheDocument();
 });
 
 test("scrolled down, new balls wait behind a button that goes back to the top", async () => {

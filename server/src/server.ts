@@ -41,6 +41,10 @@ interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "ran
   presenceMs?: number;
   /** Names this instance in an X-Instance header on responses and WebSocket connections. */
   instance?: string | null;
+  /** Sends wicket alerts to fans who turned them on. Must not throw. */
+  alertWicket?: (ball: Ball) => Promise<void>;
+  /** The public key browsers need to turn on wicket alerts; null when push isn't set up. */
+  pushPublicKey?: string | null;
 }
 
 // The message instances send each other to say they have fans of a match.
@@ -64,6 +68,8 @@ export function createLiveServer({
   limits,
   presenceMs = 3000,
   instance = null,
+  alertWicket = async () => {},
+  pushPublicKey = null,
 }: Options) {
   const simulator = new Simulator(pool, {
     intervalMs,
@@ -75,6 +81,8 @@ export function createLiveServer({
       void scoreAndAnnounce(ball.matchId);
       void commentOn(ball);
       void summarizeEnded(ball);
+      // Only the instance bowling gets here, so each wicket is alerted once.
+      if (ball.wicket) void alertWicket(ball);
     },
   });
   const server = createServer(createApp({
@@ -87,6 +95,7 @@ export function createLiveServer({
       limits,
       webDir,
       instance,
+      pushPublicKey,
     }),
   );
   const hub = new Hub(server, pool, { heartbeatMs, instance });

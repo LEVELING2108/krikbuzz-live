@@ -179,12 +179,19 @@ function Ready({ match, balls, since, live, compact, body, board, onScroll, unse
   const teams = `${match.teamA} v ${match.teamB}`;
   useTitle(section, teams);
   const short = useMediaQuery(SHORT_SCREEN);
+  const online = useOnline();
+  const lastBall = balls.at(-1);
 
   return (
     <>
       <Scoreboard ref={board} view={view} compact={compact || (short && TYPING.has(section))} live={live} />
       <main className="match-body" ref={body} onScroll={onScroll} aria-label={section}>
         <h1 className="visually-hidden">{teams}: {section}</h1>
+        {!online && (
+          <p className="offline-note" role="status">
+            You're offline{lastBall ? ` · last ball at ${clockTime(lastBall.createdAt)}` : ""}
+          </p>
+        )}
         {unseen && (
           <div className="new-balls">
             <button type="button" className="button-new-balls" onClick={onTop}>New balls ↑</button>
@@ -215,6 +222,26 @@ function useMediaQuery(query: string) {
     return () => list.removeEventListener("change", update);
   }, [query]);
   return matches;
+}
+
+/** Whether the browser has a network, following it as it comes and goes. */
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  return online;
+}
+
+/** A time as the fan's clock shows it, in 24 hours: "15:42". */
+function clockTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 
 function NotFound() {
