@@ -264,6 +264,11 @@ a { color: var(--pitch); font-weight: 600; }
   background: var(--pitch); color: #fff; font: 700 14px var(--font-text); cursor: pointer;
   box-shadow: 0 4px 12px rgb(15 23 42 / .18);
 }
+/* Offline: the score shown is the last one saved, so say how old it is. */
+.offline-note {
+  margin: 0; padding: 10px var(--s4); border-bottom: 1px solid var(--line);
+  background: var(--extra-bg); color: var(--ink); font: 500 14px var(--font-text); text-align: center;
+}
 .feed-fresh { animation: slide-in var(--t-med) var(--ease-out); }
 @keyframes slide-in { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) {
