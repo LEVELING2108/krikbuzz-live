@@ -19,6 +19,33 @@ const REFUSALS = [
   "No balls have been bowled yet, so there is nothing to answer from.",
 ];
 
+// What the browser's speech recognition reports for each thing it hears.
+type HeardEvent = { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> };
+type Recognition = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((event: HeardEvent) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+};
+// Messages for the ways listening can fail; "aborted" is the fan stopping it, so it says nothing.
+const VOICE_ERRORS: Record<string, string | null> = {
+  "not-allowed": "Microphone access is blocked. Allow it for this site, or type your question.",
+  "service-not-allowed": "Microphone access is blocked. Allow it for this site, or type your question.",
+  "no-speech": "Didn't catch that. Tap the mic to try again, or type your question.",
+  aborted: null,
+};
+
+/** The browser's speech recognition, or null where it has none (the mic button is then left out). */
+function speechRecognition(): (new () => Recognition) | null {
+  const scope = globalThis as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
+  return scope.SpeechRecognition ?? scope.webkitSpeechRecognition ?? null;
+}
+
 type Turn = { key: number; question: string; answer: string | null };
 type Trouble = { message: string; until: number | null };
 
@@ -32,6 +59,14 @@ export function Ask({ matchId }: { matchId: string }) {
   const [now, setNow] = useState(() => Date.now());
   const nextKey = useRef(1);
   const end = useRef<HTMLDivElement>(null);
+  const [Voice] = useState(speechRecognition);
+  const [listening, setListening] = useState(false);
+  const recognizer = useRef<Recognition | null>(null);
+  // Listening ends in a browser callback, which must ask with the current state, not the first render's.
+  const askLatest = useRef<(question: string) => Promise<void>>(async () => {});
+
+  // Leaving the tab stops the microphone.
+  useEffect(() => () => recognizer.current?.abort(), []);
 
   // The slow-down countdown moves on by itself.
   useEffect(() => {
@@ -66,6 +101,44 @@ export function Ask({ matchId }: { matchId: string }) {
       setTrouble({ message, until: wait === null ? null : Date.now() + wait * 1000 });
       setNow(Date.now());
     }
+  };
+
+  askLatest.current = ask;
+
+  /** Starts listening; tapped again, stops. What is heard fills the box and is asked once the fan stops speaking. */
+  const listen = () => {
+    if (recognizer.current) {
+      recognizer.current.stop();
+      return;
+    }
+    if (!Voice) return;
+    const recognition = new Voice();
+    recognition.lang = "en-IN";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    let heard = "";
+    let done = false;
+    recognition.onresult = (event) => {
+      const results = Array.from(event.results);
+      heard = results.map((result) => result[0]?.transcript ?? "").join("").trim().slice(0, MAX_LENGTH);
+      done = results.every((result) => result.isFinal);
+      setDraft(heard);
+    };
+    recognition.onerror = (event) => {
+      const message = event.error in VOICE_ERRORS
+        ? VOICE_ERRORS[event.error]
+        : "Voice input isn't working right now. Type your question instead.";
+      if (message) setTrouble({ message, until: null });
+    };
+    recognition.onend = () => {
+      recognizer.current = null;
+      setListening(false);
+      if (done && heard) void askLatest.current(heard);
+    };
+    recognizer.current = recognition;
+    setTrouble(null);
+    setListening(true);
+    recognition.start();
   };
 
   const onSubmit = (event: FormEvent) => {
@@ -124,12 +197,21 @@ export function Ask({ matchId }: { matchId: string }) {
           <form className="chat-form" onSubmit={onSubmit}>
             <label htmlFor="ask-box" className="visually-hidden">Your question</label>
             <div className="chat-row">
-              <input id="ask-box" type="text" maxLength={MAX_LENGTH} placeholder="Ask a question…" value={draft}
+              <input id="ask-box" type="text" maxLength={MAX_LENGTH} placeholder={listening ? "Listening…" : "Ask a question…"} value={draft}
                 onChange={(event) => setDraft(event.target.value)} aria-describedby="ask-count" autoComplete="off" />
               <span id="ask-count" className="chat-count ask-count">{draft.length}/{MAX_LENGTH}</span>
+              {Voice && (
+                <button type="button" className="ask-mic" aria-label="Ask by voice" aria-pressed={listening} onClick={listen}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                  </svg>
+                </button>
+              )}
               <button type="submit" className="chat-send ask-send">Ask</button>
             </div>
           </form>
+          <span role="status" className="visually-hidden">{listening ? "Listening…" : ""}</span>
         </>
       ) : (
         <div className="chat-form">

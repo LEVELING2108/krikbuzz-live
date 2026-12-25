@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -149,4 +149,96 @@ test("before any question, it says what it can answer", async () => {
   // The scrolling area has a short name: browsers make it a keyboard stop, and it would read out every answer.
   expect(screen.getByRole("region", { name: "Ask the match" })).toBeInTheDocument();
   expect(screen.getByRole("list", { name: "Questions and answers" })).toHaveAttribute("aria-live", "polite");
+});
+
+/** Stands in for the browser's speech recognition, so tests need no microphone. */
+class FakeRecognition {
+  static last: FakeRecognition;
+  lang = "";
+  interimResults = false;
+  continuous = true;
+  started = false;
+  onresult: ((event: unknown) => void) | null = null;
+  onerror: ((event: { error: string }) => void) | null = null;
+  onend: (() => void) | null = null;
+  constructor() { FakeRecognition.last = this; }
+  start() { this.started = true; }
+  stop() { this.started = false; this.onend?.(); }
+  abort() { this.stop(); }
+  /** What the browser heard so far; `final` once the speaker stops. */
+  hear(text: string, final: boolean) {
+    const result = Object.assign([{ transcript: text }], { isFinal: final });
+    act(() => this.onresult?.({ resultIndex: 0, results: [result] }));
+    if (final) act(() => this.stop());
+  }
+  fail(error: string) {
+    act(() => { this.onerror?.({ error }); this.stop(); });
+  }
+}
+
+function withVoice() {
+  vi.stubGlobal("webkitSpeechRecognition", FakeRecognition);
+}
+afterEach(() => vi.unstubAllGlobals());
+
+test("a question asked by voice is sent like a typed one", async () => {
+  withVoice();
+  as("fan");
+  const { fetch, ui } = await open(answer("Liam Carter, with 32 runs off 21 balls."));
+  const mic = await screen.findByRole("button", { name: "Ask by voice" });
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+  await ui.click(mic);
+
+  expect(FakeRecognition.last.started).toBe(true);
+  expect(FakeRecognition.last.lang).toBe("en-IN");
+  expect(mic).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("Listening…")).toHaveAttribute("role", "status");
+  expect(screen.getByRole("textbox", { name: "Your question" })).toHaveAttribute("placeholder", "Listening…");
+
+  FakeRecognition.last.hear("who is the", false);
+  expect(screen.getByRole("textbox", { name: "Your question" })).toHaveValue("who is the");
+  FakeRecognition.last.hear("who is the top scorer", true);
+
+  const [url, init] = fetch.mock.calls[2]!;
+  expect(url).toBe("/api/matches/demo/ask");
+  expect(JSON.parse(String(init?.body))).toEqual({ question: "who is the top scorer" });
+  expect(await within(conversation()).findByText("Liam Carter, with 32 runs off 21 balls.")).toBeInTheDocument();
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+});
+
+test("browsers without speech recognition get no mic button, and typing still works", async () => {
+  as("fan");
+  await open();
+  await screen.findByRole("textbox", { name: "Your question" });
+  expect(screen.queryByRole("button", { name: "Ask by voice" })).not.toBeInTheDocument();
+});
+
+test("a blocked microphone says so, and the question can still be typed", async () => {
+  withVoice();
+  as("fan");
+  const { fetch, ui } = await open();
+  const mic = await screen.findByRole("button", { name: "Ask by voice" });
+  await ui.click(mic);
+  FakeRecognition.last.fail("not-allowed");
+
+  expect(screen.getByRole("alert")).toHaveTextContent("Microphone access is blocked. Allow it for this site, or type your question.");
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("textbox", { name: "Your question" })).toHaveAttribute("placeholder", "Ask a question…");
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("tapping the mic again stops listening without asking anything unfinished", async () => {
+  withVoice();
+  as("fan");
+  const { fetch, ui } = await open();
+  const mic = await screen.findByRole("button", { name: "Ask by voice" });
+  await ui.click(mic);
+  FakeRecognition.last.hear("who is", false);
+  await ui.click(mic);
+
+  expect(FakeRecognition.last.started).toBe(false);
+  expect(mic).toHaveAttribute("aria-pressed", "false");
+  // What was heard stays in the box to finish by hand.
+  expect(screen.getByRole("textbox", { name: "Your question" })).toHaveValue("who is");
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
