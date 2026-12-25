@@ -14,6 +14,8 @@ const SERVER_ERROR = 1011;
 
 export interface HubOptions {
   heartbeatMs?: number;
+  /** Names this instance in an X-Instance header on each WebSocket connection. */
+  instance?: string | null;
 }
 
 interface Fan {
@@ -35,11 +37,12 @@ export class Hub {
   constructor(
     server: Server,
     private readonly pool: Pool,
-    { heartbeatMs = 30_000 }: HubOptions = {},
+    { heartbeatMs = 30_000, instance = null }: HubOptions = {},
   ) {
     // Fans only listen, so there is no reason to accept a large message.
     this.wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
     this.wss.on("connection", (socket, request) => void this.join(socket, request));
+    if (instance) this.wss.on("headers", (headers) => headers.push(`X-Instance: ${instance}`));
     this.heartbeat = setInterval(() => this.dropDeadFans(), heartbeatMs);
   }
 
@@ -64,6 +67,11 @@ export class Hub {
   hasFans(matchId: string): boolean {
     for (const fan of this.fans) if (fan.matchId === matchId) return true;
     return false;
+  }
+
+  /** The matches someone has open right now. */
+  watchedMatches(): Set<string> {
+    return new Set([...this.fans].map((fan) => fan.matchId));
   }
 
   /** Disconnects every fan, so they reconnect to a server that is staying up. */

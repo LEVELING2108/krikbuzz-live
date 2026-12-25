@@ -4,6 +4,8 @@ import { createCommentator, templateLine } from "./ai/commentary.js";
 import type { Generate } from "./ai/generate.js";
 import { createApp } from "./app.js";
 import type { Moderator } from "./chat/moderation.js";
+import type { Limits } from "./chat/rate-limit.js";
+import { localBus, type Bus } from "./live/bus.js";
 import { Hub, type HubOptions } from "./live/hub.js";
 import { setCommentary, type Ball } from "./matches/balls.js";
 import { leaderboard, scoreFinishedOvers } from "./predictions/scoring.js";
@@ -31,7 +33,18 @@ interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "ran
   summarize?: (facts: SummaryFacts) => Promise<InningsSummary>;
   /** The built web app, served alongside the API. */
   webDir?: string | null;
+  /** Carries messages to the fans of every instance. One instance needs no more than the default. */
+  bus?: Bus;
+  /** Where the chat and Ask limits are counted. Several instances must share one. */
+  limits?: Limits;
+  /** How often this instance tells the others which matches its fans are watching. */
+  presenceMs?: number;
+  /** Names this instance in an X-Instance header on responses and WebSocket connections. */
+  instance?: string | null;
 }
+
+// The message instances send each other to say they have fans of a match.
+const PRESENCE = "instance-has-fans";
 
 /** Wires the API, the WebSocket hub and the simulator together on one HTTP server. */
 export function createLiveServer({
@@ -47,12 +60,16 @@ export function createLiveServer({
   batchSize = 70,
   summarize = createSummarizer(null),
   webDir = null,
+  bus = localBus(),
+  limits,
+  presenceMs = 3000,
+  instance = null,
 }: Options) {
   const simulator = new Simulator(pool, {
     intervalMs,
     random,
     onBall: (ball) => {
-      hub.broadcastBall(ball);
+      bus.publish(ball.matchId, { type: "ball", ...ball });
       // After the broadcast, and without waiting, so scoring never delays the feed.
       // Neither waits: the next ball never depends on the AI or on scoring.
       void scoreAndAnnounce(ball.matchId);
@@ -66,11 +83,33 @@ export function createLiveServer({
       simulator,
       moderator,
       ai,
-      publish: (matchId, message) => hub.broadcast(matchId, message),
+      publish: (matchId, message) => bus.publish(matchId, message),
+      limits,
       webDir,
+      instance,
     }),
   );
-  const hub = new Hub(server, pool, { heartbeatMs });
+  const hub = new Hub(server, pool, { heartbeatMs, instance });
+  // When another instance last said it has fans of a match. A ball's live AI line is for any fan
+  // watching, on whichever instance; the instance bowling it may have none of its own.
+  const watchedElsewhere = new Map<string, number>();
+  const watched = (matchId: string) =>
+    hub.hasFans(matchId) || Date.now() - (watchedElsewhere.get(matchId) ?? 0) < presenceMs * 3;
+  const presence = setInterval(() => {
+    for (const matchId of hub.watchedMatches()) bus.publish(matchId, { type: PRESENCE });
+  }, presenceMs);
+  presence.unref();
+  server.on("close", () => clearInterval(presence));
+
+  // Every message for fans, from this instance or another, reaches this instance's fans here.
+  bus.subscribe((matchId, message) => {
+    // Between instances only: fans never see it.
+    if (message.type === PRESENCE) watchedElsewhere.set(matchId, Date.now());
+    else if (message.type === "ball") {
+      const { type: _type, ...ball } = message;
+      hub.broadcastBall(ball as unknown as Ball);
+    } else hub.broadcast(matchId, message);
+  });
 
   async function commentOn(ball: Ball) {
     try {
@@ -78,7 +117,7 @@ export function createLiveServer({
       // now, so the feed never waits, and its AI line later, in a batch: one AI call for a whole
       // innings instead of one per ball, so the free quotas cover every ball.
       const template = templateLine(ball);
-      const commentary = hub.hasFans(ball.matchId) ? await commentate(ball) : template;
+      const commentary = watched(ball.matchId) ? await commentate(ball) : template;
       await publishCommentary(ball, commentary);
       // The live commentator gives the template when its AI fails or its budget is spent.
       if (commentary === template) await waitForBatch(ball);
@@ -90,7 +129,7 @@ export function createLiveServer({
   async function publishCommentary(ball: Ball, commentary: string) {
     await setCommentary(pool, ball.matchId, ball.seq, commentary);
     // "ballSeq", not "seq": only ball messages carry a seq, so clients can rely on it.
-    hub.broadcast(ball.matchId, { type: "commentary", ballSeq: ball.seq, commentary });
+    bus.publish(ball.matchId, { type: "commentary", ballSeq: ball.seq, commentary });
   }
 
   // Balls that still have only the template, by match, waiting to be sent as one batch.
@@ -144,7 +183,7 @@ export function createLiveServer({
       const summary = await summarize(facts);
       // Stored once: a second server summing up the same innings changes nothing.
       if (await saveSummary(pool, ball.matchId, ended, summary)) {
-        hub.broadcast(ball.matchId, { type: "summary", innings: ended, ...summary });
+        bus.publish(ball.matchId, { type: "summary", innings: ended, ...summary });
       }
     } catch (error) {
       console.error("Innings summary failed:", error);
@@ -154,10 +193,10 @@ export function createLiveServer({
   async function scoreAndAnnounce(matchId: string) {
     try {
       if (!(await scoreFinishedOvers(pool, matchId))) return;
-      hub.broadcast(matchId, { type: "leaderboard", leaderboard: await leaderboard(pool, matchId) });
+      bus.publish(matchId, { type: "leaderboard", leaderboard: await leaderboard(pool, matchId) });
     } catch (error) {
       console.error("Scoring failed:", error);
     }
   }
-  return { server, hub, simulator };
+  return { server, hub, simulator, bus };
 }

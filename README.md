@@ -31,7 +31,7 @@ the `demo` match.
 | M5 Fan chat | Done | Chat tab: realtime, 5 messages per 10 seconds, AI moderation (422) |
 | M6 AI | Done | AI commentary for every ball, checked against the ball; Ask tab answers from computed facts and refuses the rest |
 | M7 Product quality | Done | Mobile first; loading, empty and error states; keyboard and screen-reader support, with key moments read out |
-| G1 Two instances with Redis | Not built | |
+| G1 Two instances with Redis | Done | With `REDIS_URL` set: 2 instances share the port; Redis pub/sub carries every message for fans between them, a Redis lock keeps one simulator running, and the chat and Ask limits are counted across both. See ARCHITECTURE.md |
 | G2 AI innings summary | Done | When an innings ends: a summary and 3 highlights, written from computed facts only, stored once and shown in the feed under the innings break; a built summary is used if the AI fails or adds a number or name not in the facts |
 | Bonus: voice Ask the match | Done | Mic button on the Ask tab: the browser's speech recognition (Chrome, Edge, Safari) fills the question and sends it to the same `/ask`; hidden where the browser has none |
 

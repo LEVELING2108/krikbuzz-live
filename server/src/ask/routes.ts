@@ -3,7 +3,6 @@ import type { AppDeps } from "../app.js";
 import { withTimeout } from "../ai/timeout.js";
 import { requireAuth } from "../auth/middleware.js";
 import type { User } from "../auth/users.js";
-import { RateLimiter } from "../chat/rate-limit.js";
 import { listCurrentMatchBalls } from "../matches/balls.js";
 import { findMatch } from "../matches/matches.js";
 import { matchFacts } from "./facts.js";
@@ -31,10 +30,10 @@ function checkedAnswer(text: string, facts: object): string | null {
   return numbersIn(answer).every((number) => known.has(number)) ? answer : null;
 }
 
-export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs }: AppDeps): Router {
+export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs, limits }: AppDeps): Router {
   const router = Router({ mergeParams: true });
   // Each question uses the AI, so fans share its free quota fairly.
-  const limiter = new RateLimiter(5, 60_000);
+  const limiter = limits.limiter("ask", 5, 60_000);
 
   router.post("/", requireAuth(pool, jwtSecret), async (req, res) => {
     const matchId = (req.params as { id: string }).id;
@@ -49,7 +48,7 @@ export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs }: AppDeps): Route
       res.status(404).json({ error: "Match not found" });
       return;
     }
-    const slot = limiter.take(user.id);
+    const slot = await limiter.take(user.id);
     if (!slot.allowed) {
       res.set("Retry-After", String(Math.ceil(slot.retryAfterMs / 1000)));
       res.status(429).json({ error: "Slow down: at most 5 questions a minute" });

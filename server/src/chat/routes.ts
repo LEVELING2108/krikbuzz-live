@@ -4,14 +4,13 @@ import { requireAuth } from "../auth/middleware.js";
 import type { User } from "../auth/users.js";
 import { findMatch } from "../matches/matches.js";
 import { recentMessages, saveMessage } from "./messages.js";
-import { RateLimiter } from "./rate-limit.js";
 
 const MAX_LENGTH = 280;
 
-export function chatRoutes({ pool, jwtSecret, moderator, publish }: AppDeps): Router {
+export function chatRoutes({ pool, jwtSecret, moderator, publish, limits }: AppDeps): Router {
   const router = Router({ mergeParams: true });
   // The brief's limit: 5 messages per 10 seconds per fan.
-  const limiter = new RateLimiter(5, 10_000);
+  const limiter = limits.limiter("chat", 5, 10_000);
 
   router.get("/", async (req, res) => {
     const matchId = (req.params as { id: string }).id;
@@ -36,7 +35,7 @@ export function chatRoutes({ pool, jwtSecret, moderator, publish }: AppDeps): Ro
     }
 
     // Counted before moderation, so flooding the chat cannot flood the AI either.
-    const slot = limiter.take(user.id);
+    const slot = await limiter.take(user.id);
     if (!slot.allowed) {
       res.set("Retry-After", String(Math.ceil(slot.retryAfterMs / 1000)));
       res.status(429).json({ error: "Slow down: at most 5 messages every 10 seconds" });

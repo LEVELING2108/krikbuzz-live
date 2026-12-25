@@ -16,5 +16,15 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+  # G1: the pub/sub, simulator lock and shared limits for 2 instances. Valkey, as on Aiven.
+  redis:
+    image: valkey/valkey:8-alpine
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 volumes:
   postgres-data:

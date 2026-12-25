@@ -35,3 +35,25 @@ export class RateLimiter {
     }
   }
 }
+
+/** A limit that may be counted in this process or, with several instances, in Redis. */
+export interface Limiter {
+  take(key: number): Promise<Result>;
+}
+
+/** Makes the named limits: one count per name and key, however many instances ask. */
+export interface Limits {
+  limiter(name: string, limit: number, windowMs: number): Limiter;
+}
+
+/** Counts in this process. Servers given the same one share their counts, as instances share Redis. */
+export function memoryLimits(): Limits {
+  const made = new Map<string, RateLimiter>();
+  return {
+    limiter(name, limit, windowMs) {
+      let counter = made.get(name);
+      if (!counter) made.set(name, (counter = new RateLimiter(limit, windowMs)));
+      return { take: async (key) => counter.take(key) };
+    },
+  };
+}

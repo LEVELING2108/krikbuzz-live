@@ -6,6 +6,7 @@ import { askRoutes } from "./ask/routes.js";
 import { authRoutes } from "./auth/routes.js";
 import { createModerator, type Moderator } from "./chat/moderation.js";
 import { chatRoutes } from "./chat/routes.js";
+import { memoryLimits, type Limits } from "./chat/rate-limit.js";
 import { matchRoutes } from "./matches/routes.js";
 import { predictionRoutes } from "./predictions/routes.js";
 import type { Simulator } from "./simulator/simulator.js";
@@ -21,11 +22,15 @@ export interface AppDeps {
   askTimeoutMs: number;
   /** Sends a message to every fan watching a match. */
   publish: (matchId: string, message: { type: string; [field: string]: unknown }) => void;
+  /** Where the chat and Ask limits are counted: shared by every instance. */
+  limits: Limits;
 }
 
 type AppOptions = Pick<AppDeps, "pool" | "jwtSecret" | "simulator"> & Partial<AppDeps> & {
   /** The built web app (web/dist), served on the same address as the API. Null for API only. */
   webDir?: string | null;
+  /** Names this instance in an X-Instance header, to show which of several answered. */
+  instance?: string | null;
 };
 
 export function createApp({
@@ -36,11 +41,19 @@ export function createApp({
   ai = null,
   askTimeoutMs = 10_000,
   publish = () => {},
+  limits = memoryLimits(),
   webDir = null,
+  instance = null,
 }: AppOptions) {
-  const deps = { pool, jwtSecret, simulator, moderator, ai, askTimeoutMs, publish };
+  const deps = { pool, jwtSecret, simulator, moderator, ai, askTimeoutMs, publish, limits };
   const app = express();
 
+  if (instance) {
+    app.use((_req, res, next) => {
+      res.set("X-Instance", instance);
+      next();
+    });
+  }
   app.use(express.json());
 
   app.get("/api/health", (_req, res) => {

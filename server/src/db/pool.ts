@@ -7,10 +7,11 @@ const MAX_CONNECTIONS = 8;
 export function createPool(
   connectionString = process.env.DATABASE_URL,
   ca = process.env.DATABASE_CA_CERT,
+  max = MAX_CONNECTIONS,
 ): pg.Pool {
   if (!connectionString) throw new Error("DATABASE_URL is not set");
 
-  const pool = new pg.Pool({ max: MAX_CONNECTIONS, ...connection(connectionString, ca) });
+  const pool = new pg.Pool({ max, ...connection(connectionString, ca) });
   // Without a listener, a dropped idle connection would crash the process.
   pool.on("error", (error) => console.error("Idle database connection failed:", error.message));
   return pool;
