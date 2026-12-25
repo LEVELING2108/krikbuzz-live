@@ -71,7 +71,7 @@ next to the right one (for `6-10`, both `0-5` and `11+`).
 
 ```
 server/                Node.js API, WebSocket hub and ball simulator
-  migrations/          SQL migrations 001 to 005, applied in order by npm run migrate (on Render, at each start)
+  migrations/          SQL migrations 001 to 006, applied in order by npm run migrate (on Render, at each start)
   src/
     index.ts           starts 1 instance, or 2 with REDIS_URL (cluster)
     instance.ts        one instance: settings, database pool, AI chain, push keys

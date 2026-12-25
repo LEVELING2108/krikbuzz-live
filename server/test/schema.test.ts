@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { migrate } from "../src/db/migrate.js";
 import { createTestDb } from "./test-db.js";
@@ -44,8 +45,32 @@ test("each migration is applied once, even when two runs start together", async 
     "003_balls_innings_index.sql",
     "004_innings_summaries.sql",
     "005_push_subscriptions.sql",
+    "006_remove_check_accounts.sql",
   ]);
   expect(await migrate(db.pool)).toEqual([]);
+});
+
+test("the deploy-check accounts go, with their chat and picks, and every other fan's stay", async () => {
+  const kept = ["fan@example.com", "livecheck@gmail.com", "mylivecheck@example.com"];
+  const removed = ["livecheck@example.com", "livecheck2@example.com", "livecheck1766480000000@example.com"];
+  const sql = await readFile(new URL("../migrations/006_remove_check_accounts.sql", import.meta.url), "utf8");
+  const client = await db.pool.connect();
+  const emails = async (query: string) => (await client.query<{ email: string }>(query)).rows.map((row) => row.email);
+  try {
+    // Rolled back at the end, so the other tests never see these accounts. fan@example.com is there already.
+    await client.query("BEGIN");
+    await client.query("INSERT INTO users (email, password_hash, name) SELECT unnest($1::text[]), 'hash', 'Live Check'",
+      [[...kept.slice(1), ...removed]]);
+    await client.query("INSERT INTO chat_messages (match_id, user_id, text) SELECT 'demo', id, 'hi' FROM users");
+    await client.query("INSERT INTO predictions (user_id, match_id, innings, over, bucket) SELECT id, 'demo', 9, 9, '0-5' FROM users");
+    await client.query(sql);
+    expect(await emails("SELECT email FROM users ORDER BY email")).toEqual(kept);
+    expect(await emails("SELECT email FROM chat_messages JOIN users ON users.id = user_id ORDER BY email")).toEqual(kept);
+    expect(await emails("SELECT email FROM predictions JOIN users ON users.id = user_id ORDER BY email")).toEqual(kept);
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+  }
 });
 
 test("the demo match exists", async () => {
