@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { beforeEach, expect, test, vi, type Mock } from "vitest";
 
-// Runs the real service worker (public/sw.js) with stand-ins for the browser's caches, network
-// and open pages, and plays the events a browser would send it.
+// Runs the real service worker (public/sw.js) with stand-ins for the browser's caches, network,
+// notifications and windows, and plays the events a browser would send it.
 
 const ORIGIN = "https://krikbuzz.test";
 const source = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
@@ -15,7 +15,15 @@ let handlers: Record<string, Handler>;
 let caches: Map<string, Map<string, Response>>;
 let online: boolean;
 let network: Mock<(request: { url: string }) => Promise<Response>>;
-let self: { location: { origin: string }; addEventListener: (type: string, handler: Handler) => void; skipWaiting: Mock; clients: { claim: Mock } };
+type Window = { url: string; focus: Mock };
+let windows: Window[];
+let self: {
+  location: { origin: string };
+  addEventListener: (type: string, handler: Handler) => void;
+  skipWaiting: Mock;
+  registration: { showNotification: Mock };
+  clients: { claim: Mock; matchAll: Mock; openWindow: Mock<(url: string) => Promise<unknown>> };
+};
 
 const SHELL = `<!doctype html><link rel="manifest" href="/manifest.webmanifest">
 <script type="module" crossorigin src="/assets/index-abc.js"></script>
@@ -25,6 +33,7 @@ beforeEach(() => {
   handlers = {};
   caches = new Map();
   online = true;
+  windows = [];
   network = vi.fn(async (request: { url: string }) => {
     if (!online) throw new TypeError("Failed to fetch");
     const path = new URL(request.url).pathname;
@@ -51,7 +60,12 @@ beforeEach(() => {
     location: { origin: ORIGIN },
     addEventListener: (type: string, handler: Handler) => (handlers[type] = handler),
     skipWaiting: vi.fn(async () => {}),
-    clients: { claim: vi.fn(async () => {}) },
+    registration: { showNotification: vi.fn(async () => {}) },
+    clients: {
+      claim: vi.fn(async () => {}),
+      matchAll: vi.fn(async () => windows),
+      openWindow: vi.fn(async (url: string) => windows.push({ url, focus: vi.fn() })),
+    },
   };
   runInNewContext(source, { self, caches: cacheStorage, fetch: network, Request, Response, URL, console });
 });
@@ -112,6 +126,7 @@ test("logins, sending, personal reads and the live socket are never touched", as
   expect(await request("/api/matches/demo/chat", { method: "POST", body: "{}" })).toBe("network");
   expect(await request("/api/matches/demo/predictions")).toBe("network");
   expect(await request("/ws?matchId=demo")).toBe("network");
+  expect(await request("/api/push/key")).toBe("network");
 });
 
 test("activating drops caches from older versions and takes over open pages", async () => {
@@ -121,4 +136,27 @@ test("activating drops caches from older versions and takes over open pages", as
   expect([...caches.keys()]).not.toContain("krikbuzz-old");
   expect(caches.size).toBe(1);
   expect(self.clients.claim).toHaveBeenCalled();
+});
+
+test("a wicket alert is shown, replacing the last one for the match", async () => {
+  const payload = { title: "Wicket! India 12/1", body: "Max Thornton to Aarav Mehta, out · 0.5 overs", url: "/match/demo", tag: "wicket-demo" };
+  await lifecycle("push", { data: { json: () => payload } });
+  expect(self.registration.showNotification).toHaveBeenCalledWith("Wicket! India 12/1", expect.objectContaining({
+    body: "Max Thornton to Aarav Mehta, out · 0.5 overs",
+    tag: "wicket-demo",
+    renotify: true,
+    data: { url: "/match/demo" },
+  }));
+});
+
+test("tapping an alert opens the match, or brings an open one to the front", async () => {
+  const notification = { data: { url: "/match/demo" }, close: vi.fn() };
+  await lifecycle("notificationclick", { notification });
+  expect(notification.close).toHaveBeenCalled();
+  expect(self.clients.openWindow).toHaveBeenCalledWith("/match/demo");
+
+  windows = [{ url: `${ORIGIN}/match/demo`, focus: vi.fn() }];
+  await lifecycle("notificationclick", { notification });
+  expect(windows[0]!.focus).toHaveBeenCalled();
+  expect(self.clients.openWindow).toHaveBeenCalledTimes(1);
 });

@@ -1,5 +1,5 @@
-// Krikbuzz Live service worker: opens the app and the last scorecard offline.
-// Plain JavaScript, served as is from /sw.js (test/sw.test.ts runs this file).
+// Krikbuzz Live service worker: opens the app and the last scorecard offline, and shows wicket
+// alerts. Plain JavaScript, served as is from /sw.js (test/sw.test.ts runs this file).
 
 // Bump to drop everything saved by an older version.
 const CACHE = "krikbuzz-v1";
@@ -74,3 +74,29 @@ async function saved(request) {
   if (response.ok) await cache.put(request, response.clone());
   return response;
 }
+
+// A wicket alert from the server. The tag makes a new wicket replace the last one on screen.
+self.addEventListener("push", (event) => {
+  const alert = event.data ? event.data.json() : null;
+  if (!alert) return;
+  event.waitUntil(self.registration.showNotification(alert.title, {
+    body: alert.body,
+    tag: alert.tag,
+    renotify: true,
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    data: { url: alert.url },
+  }));
+});
+
+// Tapping an alert brings the match to the front, or opens it.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/";
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const match = open.find((client) => new URL(client.url).pathname === url);
+    if (match) await match.focus();
+    else await self.clients.openWindow(url);
+  })());
+});
