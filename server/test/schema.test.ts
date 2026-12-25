@@ -46,6 +46,7 @@ test("each migration is applied once, even when two runs start together", async 
     "004_innings_summaries.sql",
     "005_push_subscriptions.sql",
     "006_remove_check_accounts.sql",
+    "007_remove_chat_limit_test.sql",
   ]);
   expect(await migrate(db.pool)).toEqual([]);
 });
@@ -67,6 +68,33 @@ test("the deploy-check accounts go, with their chat and picks, and every other f
     expect(await emails("SELECT email FROM users ORDER BY email")).toEqual(kept);
     expect(await emails("SELECT email FROM chat_messages JOIN users ON users.id = user_id ORDER BY email")).toEqual(kept);
     expect(await emails("SELECT email FROM predictions JOIN users ON users.id = user_id ORDER BY email")).toEqual(kept);
+  } finally {
+    await client.query("ROLLBACK");
+    client.release();
+  }
+});
+
+test("only the chat messages that tested the limit go: same id, sender and text", async () => {
+  const sql = await readFile(new URL("../migrations/007_remove_chat_limit_test.sql", import.meta.url), "utf8");
+  const client = await db.pool.connect();
+  const add = (id: number, user: number, text: string) => client.query(
+    "INSERT INTO chat_messages (id, match_id, user_id, text) OVERRIDING SYSTEM VALUE VALUES ($1, 'demo', $2, $3)", [id, user, text]);
+  try {
+    await client.query("BEGIN");
+    await client.query("INSERT INTO users (id, email, password_hash, name) OVERRIDING SYSTEM VALUE VALUES (98, 'a@example.com', 'hash', 'A')");
+    const live = ["What a shot", "Also", "Done", "Aspen", "Hdehs", "Sgsudg", "Shshd", "Sgdvs", "Susvecs", "Yes"];
+    for (const [i, text] of live.entries()) await add(12 + i, 98, text);
+    await add(22, 98, "Done"); // The same words, sent another time.
+    await client.query(sql);
+    const { rows } = await client.query("SELECT id, text FROM chat_messages ORDER BY id");
+    expect(rows).toEqual([{ id: 12, text: "What a shot" }, { id: 21, text: "Yes" }, { id: 22, text: "Done" }]);
+
+    // On another database these ids can be someone else's messages, or say something else.
+    await client.query("DELETE FROM chat_messages");
+    await add(13, userId, "Also");
+    await add(14, 98, "Done and dusted");
+    await client.query(sql);
+    expect((await client.query("SELECT id FROM chat_messages ORDER BY id")).rows).toEqual([{ id: 13 }, { id: 14 }]);
   } finally {
     await client.query("ROLLBACK");
     client.release();
