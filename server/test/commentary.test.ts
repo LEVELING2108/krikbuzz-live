@@ -101,6 +101,35 @@ test.each([
   log.mockRestore();
 });
 
+// An extra or a wicket the ball didn't have. The first came back from the AI on the live link.
+test.each([
+  ["an extra on a ball with none", ball(6), "Thornton's delivery to Mehta results in six runs, a maximum, with Thornton's extra awarded."],
+  ["a wide on a ball with none", ball(1), "Thornton strays down for a wide, and Mehta gets 1."],
+  ["a no-ball on a ball with none", ball(4), "Thornton oversteps, a no-ball, and Mehta hits 4."],
+  ["byes on a ball with none", ball(2), "Two byes as it beats Mehta and runs away."],
+  ["the wrong extra", ball(1, "wide"), "Thornton bowls a no-ball, 1 run."],
+  ["a wicket on a ball that wasn't one", ball(0), "Thornton strikes, Mehta is out!"],
+  ["a dismissal on a ball that wasn't one", ball(0), "Mehta is dismissed by Thornton."],
+  ["a batter leaving on a ball that wasn't out", ball(0), "Mehta departs, Thornton celebrates."],
+  ["a wicket on a ball that wasn't one, in other words", ball(1), "A wicket for Thornton? No, Mehta takes 1."],
+  ["the umpire, whom the ball data never mentions", ball(4), "The umpire signals 4 as Mehta finds the rope."],
+])("the template is used when the AI line claims %s", async (_label, delivery, reply) => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(templateLine(delivery));
+  log.mockRestore();
+});
+
+test.each([
+  ["a wide on a wide", ball(2, "wide"), "Thornton sends it down the leg side for a wide, 2 runs in all."],
+  ["a no-ball on a no-ball", ball(5, "no-ball"), "A no-ball from Thornton, and Mehta cashes in for 5."],
+  ["a leg-bye on a leg-bye", ball(1, "leg-bye"), "Mehta scampers a leg-bye off Thornton."],
+  ["byes on byes", ball(2, "bye"), "Thornton beats Mehta and they run 2 byes."],
+  ["a wicket on a wicket", ball(0, "none", true), "Thornton strikes, Mehta is out!"],
+  ["a six out of the ground", ball(6), "Mehta sends Thornton out of the ground for 6!"],
+])("an AI line is kept when it claims %s", async (_label, delivery, reply) => {
+  expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(reply);
+});
+
 test("the AI is told not to invent conditions, the delivery, the shot, the field or the dismissal", async () => {
   const ai = fakeAi("unused");
   await createCommentator(ai.generate)(four);
