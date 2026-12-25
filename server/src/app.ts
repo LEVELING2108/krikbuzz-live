@@ -9,6 +9,7 @@ import { chatRoutes } from "./chat/routes.js";
 import { memoryLimits, type Limits } from "./chat/rate-limit.js";
 import { matchRoutes } from "./matches/routes.js";
 import { predictionRoutes } from "./predictions/routes.js";
+import { pushRoutes } from "./push/routes.js";
 import type { Simulator } from "./simulator/simulator.js";
 
 export interface AppDeps {
@@ -31,6 +32,8 @@ type AppOptions = Pick<AppDeps, "pool" | "jwtSecret" | "simulator"> & Partial<Ap
   webDir?: string | null;
   /** Names this instance in an X-Instance header, to show which of several answered. */
   instance?: string | null;
+  /** The public key browsers need to turn on wicket alerts; null when push isn't set up. */
+  pushPublicKey?: string | null;
 };
 
 export function createApp({
@@ -44,6 +47,7 @@ export function createApp({
   limits = memoryLimits(),
   webDir = null,
   instance = null,
+  pushPublicKey = null,
 }: AppOptions) {
   const deps = { pool, jwtSecret, simulator, moderator, ai, askTimeoutMs, publish, limits };
   const app = express();
@@ -65,6 +69,11 @@ export function createApp({
   app.use("/api/matches/:id/predictions", predictionRoutes(deps));
   app.use("/api/matches/:id/chat", chatRoutes(deps));
   app.use("/api/matches/:id/ask", askRoutes(deps));
+  app.use("/api/matches/:id/push", pushRoutes(deps));
+  app.get("/api/push/key", (_req, res) => {
+    if (pushPublicKey) res.json({ publicKey: pushPublicKey });
+    else res.status(404).json({ error: "Wicket alerts are not set up" });
+  });
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "Not found" });
