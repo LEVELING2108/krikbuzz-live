@@ -32,7 +32,7 @@ the `demo` match.
 | M6 AI | Done | AI commentary for every ball, checked against the ball; Ask tab answers from computed facts and refuses the rest |
 | M7 Product quality | Done | Mobile first; loading, empty and error states; keyboard and screen-reader support, with key moments read out |
 | G1 Two instances with Redis | Not built | |
-| G2 AI innings summary | Not built | |
+| G2 AI innings summary | Done | When an innings ends: a summary and 3 highlights, written from computed facts only, stored once and shown in the feed under the innings break; a built summary is used if the AI fails or adds a number or name not in the facts |
 | Bonus | Not built | |
 
 Interpretation: the brief scores 3 points for "the next one" bucket. We give 3 for either bucket

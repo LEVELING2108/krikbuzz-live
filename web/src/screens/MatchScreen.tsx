@@ -14,7 +14,7 @@ import { TabBar } from "../components/TabBar";
 import { connectLive, type LiveState } from "../live";
 import { announcement, feedItems, matchView, recentBalls, type Ball } from "../match";
 import { useTitle } from "../title";
-import type { ChatMessage, LeaderboardRow, Match } from "../types";
+import type { ChatMessage, LeaderboardRow, Match, InningsSummary } from "../types";
 
 // Live chat messages kept on top of the history the Chat tab loads.
 const CHAT_KEPT = 200;
@@ -49,6 +49,8 @@ export function MatchScreen() {
   const [standings, setStandings] = useState<LeaderboardRow[] | null>(null);
   // Chat messages sent live since the screen opened, kept while another tab is open.
   const [chats, setChats] = useState<ChatMessage[]>([]);
+  // AI summaries of finished innings, shown in the feed under each innings break and result.
+  const [summaries, setSummaries] = useState<InningsSummary[]>([]);
   const body = useRef<HTMLElement>(null);
   const board = useRef<HTMLElement>(null);
   // Read by the live handlers, which must not reconnect each time the user scrolls.
@@ -66,6 +68,9 @@ export function MatchScreen() {
       // The last two matches are enough to show the one being played and how the one before ended.
       const { balls } = await api<{ balls: Ball[] }>(`/api/matches/${encodeURIComponent(id)}/balls?since=${match.recentSince}`);
       setState({ kind: "ready", match, balls, since: balls.at(-1)?.seq ?? match.recentSince });
+      // Extra to the feed, so it loads after it and a failure leaves the feed as it is.
+      api<{ summaries: InningsSummary[] }>(`/api/matches/${encodeURIComponent(id)}/summaries`)
+        .then(({ summaries }) => setSummaries(summaries), () => {});
     } catch {
       setState({ kind: "error" });
     }
@@ -109,6 +114,7 @@ export function MatchScreen() {
         setScored((count) => count + 1);
       },
       onChat: (message) => setChats((list) => [...list, message].slice(-CHAT_KEPT)),
+      onSummary: (summary) => setSummaries((list) => [...list.filter((s) => s.innings !== summary.innings), summary]),
     });
   }, [id, since, add, fillIn]);
 
@@ -144,14 +150,14 @@ export function MatchScreen() {
       )}
       {state.kind === "ready" && (
         <Ready match={state.match} balls={state.balls} since={state.since} live={live} compact={compact}
-          body={body} board={board} onScroll={onScroll} unseen={unseen} onTop={toTop} scored={scored} standings={standings} chats={chats} />
+          body={body} board={board} onScroll={onScroll} unseen={unseen} onTop={toTop} scored={scored} standings={standings} chats={chats} summaries={summaries} />
       )}
       <TabBar matchId={id} />
     </div>
   );
 }
 
-function Ready({ match, balls, since, live, compact, body, board, onScroll, unseen, onTop, scored, standings, chats }: {
+function Ready({ match, balls, since, live, compact, body, board, onScroll, unseen, onTop, scored, standings, chats, summaries }: {
   match: Match;
   balls: Ball[];
   since: number;
@@ -165,9 +171,10 @@ function Ready({ match, balls, since, live, compact, body, board, onScroll, unse
   scored: number;
   standings: LeaderboardRow[] | null;
   chats: ChatMessage[];
+  summaries: InningsSummary[];
 }) {
   const view = useMemo(() => matchView(match, balls), [match, balls]);
-  const items = useMemo(() => feedItems(match, balls), [match, balls]);
+  const items = useMemo(() => feedItems(match, balls, summaries), [match, balls, summaries]);
   const section = SECTIONS[useLocation().pathname.split("/")[3] ?? ""] ?? "Feed";
   const teams = `${match.teamA} v ${match.teamB}`;
   useTitle(section, teams);

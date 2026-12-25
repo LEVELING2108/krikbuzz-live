@@ -8,6 +8,9 @@ import { Hub, type HubOptions } from "./live/hub.js";
 import { setCommentary, type Ball } from "./matches/balls.js";
 import { leaderboard, scoreFinishedOvers } from "./predictions/scoring.js";
 import { Simulator, type SimulatorOptions } from "./simulator/simulator.js";
+import { findMatch } from "./matches/matches.js";
+import { hasSummary, listInningsMatchBalls, saveSummary } from "./summary/store.js";
+import { createSummarizer, summaryFacts, type InningsSummary, type SummaryFacts } from "./summary/summary.js";
 
 interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "random"> {
   pool: Pool;
@@ -24,6 +27,8 @@ interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "ran
   commentateBatch?: (balls: Ball[]) => Promise<Map<number, string>>;
   /** The most balls sent in one batch. An innings is sent when it ends, or once this many wait. */
   batchSize?: number;
+  /** Sums up an innings once it ends. Must not throw. */
+  summarize?: (facts: SummaryFacts) => Promise<InningsSummary>;
   /** The built web app, served alongside the API. */
   webDir?: string | null;
 }
@@ -40,6 +45,7 @@ export function createLiveServer({
   commentate = createCommentator(null),
   commentateBatch,
   batchSize = 70,
+  summarize = createSummarizer(null),
   webDir = null,
 }: Options) {
   const simulator = new Simulator(pool, {
@@ -51,6 +57,7 @@ export function createLiveServer({
       // Neither waits: the next ball never depends on the AI or on scoring.
       void scoreAndAnnounce(ball.matchId);
       void commentOn(ball);
+      void summarizeEnded(ball);
     },
   });
   const server = createServer(createApp({
@@ -117,6 +124,30 @@ export function createLiveServer({
     for (const ball of balls) {
       const line = lines.get(ball.seq);
       if (line) await publishCommentary(ball, line);
+    }
+  }
+
+  // The innings each match was last seen in. The first ball of a new innings means the last one
+  // ended; after a restart, the first ball seen checks the innings before it too.
+  const seenInnings = new Map<string, number>();
+
+  async function summarizeEnded(ball: Ball) {
+    if (seenInnings.get(ball.matchId) === ball.innings) return;
+    seenInnings.set(ball.matchId, ball.innings);
+    const ended = ball.innings - 1;
+    if (ended < 1) return;
+    try {
+      if (await hasSummary(pool, ball.matchId, ended)) return;
+      const match = await findMatch(pool, ball.matchId);
+      if (!match) return;
+      const facts = summaryFacts(match, await listInningsMatchBalls(pool, ball.matchId, ended), ended);
+      const summary = await summarize(facts);
+      // Stored once: a second server summing up the same innings changes nothing.
+      if (await saveSummary(pool, ball.matchId, ended, summary)) {
+        hub.broadcast(ball.matchId, { type: "summary", innings: ended, ...summary });
+      }
+    } catch (error) {
+      console.error("Innings summary failed:", error);
     }
   }
 

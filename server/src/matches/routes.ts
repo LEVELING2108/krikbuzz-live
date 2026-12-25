@@ -5,6 +5,7 @@ import { listBallsSince, listLatestInnings, parseSince, recentSince, SINCE_ERROR
 import { findMatch, listMatches } from "./matches.js";
 import { scoreboard } from "./scoreboard.js";
 import { leaderboard } from "../predictions/scoring.js";
+import { listRecentSummaries } from "../summary/store.js";
 
 /** Balls read from the database and written out at a time. */
 export const BALLS_PER_CHUNK = 1000;
@@ -66,6 +67,14 @@ export function matchRoutes({ pool, jwtSecret, simulator }: AppDeps): Router {
       return;
     }
     await sendBallsSince(res, req.params.id, since);
+  });
+
+  router.get("/:id/summaries", async (req, res) => {
+    if (!(await findMatch(pool, req.params.id))) {
+      res.status(404).json({ error: "Match not found" });
+      return;
+    }
+    res.json({ summaries: await listRecentSummaries(pool, req.params.id) });
   });
 
   router.get("/:id/leaderboard", async (req, res) => {

@@ -83,6 +83,22 @@ test("once the chase is won the match is over, and the result tops the feed unti
   expect(feedItems(teams, next).slice(0, 3).map((item) => item.kind)).toEqual(["ball", "innings", "result"]);
 });
 
+test("an innings summary sits just below its innings break or result", () => {
+  const summary = (innings: number) => ({ innings, summary: `Summary ${innings}.`, highlights: ["One.", "Two.", "Three."] });
+  const won = [...india, ...balls(2, [4, 3])];
+  const items = feedItems(teams, [...won, ...balls(3, [1])], [summary(1), summary(2)]);
+  expect(items.map((item) => item.kind)).toEqual(expect.arrayContaining(["summary"]));
+  const at = (kind: string, innings: number) => items.findIndex((item) => item.key === `${kind}-${innings}`);
+  expect(at("summary", 2)).toBe(at("result", 2) + 1);
+  expect(at("summary", 1)).toBe(at("break", 1) + 1);
+  expect(items[at("summary", 2)]).toEqual({
+    kind: "summary", key: "summary-2", title: "Australia innings summary",
+    summary: "Summary 2.", highlights: ["One.", "Two.", "Three."],
+  });
+  // A summary whose innings is not in the feed is left out.
+  expect(feedItems(teams, balls(3, [1]), [summary(1)]).some((item) => item.kind === "summary")).toBe(false);
+});
+
 test("before the first ball there is nothing to count", () => {
   expect(matchView(teams, [])).toMatchObject({
     label: "1st innings", battingTeam: "India", score: "0/0", overs: "0.0 / 10 ov", runRate: "RR 0.00",

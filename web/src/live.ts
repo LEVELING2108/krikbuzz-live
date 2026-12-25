@@ -1,5 +1,5 @@
 import type { Ball } from "./match";
-import type { ChatMessage, LeaderboardRow } from "./types";
+import type { ChatMessage, InningsSummary, LeaderboardRow } from "./types";
 
 /** live: connected. reconnecting: dropped and trying again. gone: the server refused the request. */
 export type LiveState = "live" | "reconnecting" | "gone";
@@ -14,6 +14,8 @@ interface Options {
   /** An over has been scored: the server sends the new standings. */
   onLeaderboard?: (rows: LeaderboardRow[]) => void;
   onChat?: (message: ChatMessage) => void;
+  /** An innings has ended and been summed up. */
+  onSummary?: (summary: InningsSummary) => void;
 }
 
 const FIRST_WAIT_MS = 1000;
@@ -26,7 +28,7 @@ const REFUSED = 1008;
  * Follows a match's balls over the WebSocket. After a drop it reconnects on its own from the last
  * ball seen, so missed balls arrive in order and none arrives twice. Returns a function that stops it.
  */
-export function connectLive({ matchId, since, onBall, onCommentary, onState, onLeaderboard, onChat }: Options): () => void {
+export function connectLive({ matchId, since, onBall, onCommentary, onState, onLeaderboard, onChat, onSummary }: Options): () => void {
   let lastSeq = since;
   let failures = 0;
   let socket: WebSocket | null = null;
@@ -53,6 +55,7 @@ export function connectLive({ matchId, since, onBall, onCommentary, onState, onL
     ws.onmessage = (event: MessageEvent<string>) => {
       let message: {
         type?: string; seq?: number; ballSeq?: number; commentary?: string; leaderboard?: LeaderboardRow[]; message?: ChatMessage;
+        innings?: number; summary?: string; highlights?: string[];
       };
       try {
         message = JSON.parse(event.data);
@@ -68,6 +71,10 @@ export function connectLive({ matchId, since, onBall, onCommentary, onState, onL
         onLeaderboard?.(message.leaderboard);
       } else if (message.type === "chat" && message.message) {
         onChat?.(message.message);
+      } else if (
+        message.type === "summary" && typeof message.innings === "number" && message.summary && Array.isArray(message.highlights)
+      ) {
+        onSummary?.({ innings: message.innings, summary: message.summary, highlights: message.highlights });
       }
     };
     ws.onclose = (event: CloseEvent) => {

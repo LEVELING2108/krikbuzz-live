@@ -42,6 +42,7 @@ test("each migration is applied once, even when two runs start together", async 
     "001_schema.sql",
     "002_demo_match.sql",
     "003_balls_innings_index.sql",
+    "004_innings_summaries.sql",
   ]);
   expect(await migrate(db.pool)).toEqual([]);
 });
@@ -88,4 +89,15 @@ test("a fan gets one prediction per over, in the brief's buckets only", async ()
   await predict(3, "11+");
   await expect(predict(1, "11+")).rejects.toMatchObject({ code: UNIQUE });
   await expect(predict(4, "5-10")).rejects.toMatchObject({ code: CHECK });
+});
+
+test("an innings summary has exactly 3 highlights, and an innings has only one", async () => {
+  const add = (highlights: string[]) =>
+    db.pool.query(
+      "INSERT INTO innings_summaries (match_id, innings, summary, highlights) VALUES ('demo', 7, 'S', $1)",
+      [highlights],
+    );
+  await expect(add(["a", "b"])).rejects.toMatchObject({ code: CHECK });
+  await add(["a", "b", "c"]);
+  await expect(add(["a", "b", "c"])).rejects.toMatchObject({ code: UNIQUE });
 });

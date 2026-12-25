@@ -19,11 +19,11 @@ flowchart LR
     AI["AI provider chain<br/>commentary, moderation, Ask"]
   end
 
-  DB[("Postgres on Aiven<br/>users, matches, balls,<br/>predictions, chat_messages")]
+  DB[("Postgres on Aiven<br/>users, matches, balls,<br/>predictions, chat_messages,<br/>innings_summaries")]
   LLM["Gemini, Groq, OpenRouter,<br/>Cloudflare Workers AI"]
 
   Web -- "HTTPS: pages, API calls" --> API
-  Web <-- "WebSocket: ball, commentary,<br/>chat, leaderboard" --> Hub
+  Web <-- "WebSocket: ball, commentary,<br/>chat, leaderboard, summary" --> Hub
   Sim -- "1. store the ball (next seq)" --> DB
   Sim -- "2. broadcast it" --> Hub
   Sim -- "3. commentary, after the broadcast" --> AI
@@ -44,6 +44,12 @@ flowchart LR
    as `{type: "commentary", ballSeq, commentary}`.
 4. When the ball ends an over, finished overs are scored and a `{type: "leaderboard", ...}`
    message goes out.
+5. When the ball starts a new innings, the innings that just ended is summed up once: its facts
+   (scores, top scorer, best bowler, fours, sixes, extras, result) are worked out from the stored
+   balls, the AI writes a summary and 3 highlights from those facts only, and the server checks
+   every number and name against them, falling back to a summary built from the facts. It is
+   stored in `innings_summaries` and sent as `{type: "summary", innings, summary, highlights}`.
+   A fan opening the match later gets them from `GET /api/matches/:id/summaries`.
 
 **Reconnect.** A fan connects with `since` set to the last `seq` it has. The hub adds the fan
 before reading the database, so a ball bowled during the read is held, not lost. It then replays
@@ -62,6 +68,7 @@ out from the balls it has (`web/src/match.ts`), and reconnects with backoff from
 | `balls` | `match_id`, `seq`, `innings`, `over`, `ball`, `batter`, `bowler`, `runs`, `extra_type`, `wicket`, `commentary`, `created_at` | primary key `(match_id, seq)`, which also serves replay (`seq > since ORDER BY seq`); index on `(match_id, innings, over)`; `extra_type` is `wide`, `no-ball`, `bye`, `leg-bye` or `none` |
 | `predictions` | `user_id`, `match_id`, `innings`, `over`, `bucket`, `points` | primary key `(user_id, match_id, innings, over)`: one prediction per fan per over; `bucket` is `0-5`, `6-10` or `11+`; `points` is 0, 3 or 10, null until the over is scored |
 | `chat_messages` | `id`, `match_id`, `user_id`, `text`, `created_at` | index on `(match_id, id)` |
+| `innings_summaries` | `match_id`, `innings`, `summary`, `highlights`, `created_at` | primary key `(match_id, innings)`: one summary per innings, the first one stored wins; `highlights` holds exactly 3 |
 
 The demo match loops forever, so `seq` keeps growing across loops and is never reset. Innings
 1 and 2 are the first loop, 3 and 4 the next, and so on. The scoreboard, the result and the facts
