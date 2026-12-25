@@ -2,7 +2,8 @@
 
 Krikbuzz Live is one Node.js server and one Postgres database. The server serves the React web
 client, the REST API and the WebSocket hub on a single address, and runs the ball simulator that
-keeps the `demo` match live.
+keeps the `demo` match live. With `REDIS_URL` set it runs as 2 instances that share Redis (G1,
+below); without it, as one.
 
 ## Diagram
 
@@ -12,7 +13,7 @@ flowchart LR
     Web["React web client<br/>(Vite build)"]
   end
 
-  subgraph Render["Render web service (one Node.js process)"]
+  subgraph Render["Render web service (2 Node.js instances with REDIS_URL, 1 without)"]
     API["REST API (Express)<br/>auth, matches, predictions,<br/>chat, ask, simulate"]
     Hub["WebSocket hub (ws)<br/>/ws?matchId=&since="]
     Sim["Ball simulator<br/>one ball every 2.9 s"]
@@ -21,6 +22,7 @@ flowchart LR
 
   DB[("Postgres on Aiven<br/>users, matches, balls,<br/>predictions, chat_messages,<br/>innings_summaries")]
   LLM["Gemini, Groq, OpenRouter,<br/>Cloudflare Workers AI"]
+  Redis[("Valkey (Redis) on Aiven<br/>pub/sub, simulator lock,<br/>chat and Ask limits")]
 
   Web -- "HTTPS: pages, API calls" --> API
   Web <-- "WebSocket: ball, commentary,<br/>chat, leaderboard, summary" --> Hub
@@ -31,6 +33,7 @@ flowchart LR
   API --> DB
   API -- "moderate chat, answer Ask" --> AI
   AI --> LLM
+  Hub <-- "messages for fans,<br/>between instances" --> Redis
 ```
 
 ## How a ball travels
@@ -55,6 +58,25 @@ flowchart LR
 before reading the database, so a ball bowled during the read is held, not lost. It then replays
 every ball after `since` in pages of 500, in order, and only then sends the held live balls.
 A ball the fan already has is skipped, so nothing arrives twice.
+
+**Two instances (G1).** With `REDIS_URL` set, `server/src/index.ts` starts 2 instances on the same
+port with Node's cluster module, which hands each new connection to them in turn. They share:
+
+- **Messages for fans** over Redis pub/sub (`server/src/live/redis.ts`). An instance delivers its own
+  message to its own fans at once, then publishes it; the other delivers it to its fans. One
+  connection publishes in order, so balls arrive in order on both.
+- **One simulator.** A Redis lock (`SET ... PX`, renewed every 3 s, lasting 10 s) lets one instance
+  bowl (`server/src/live/leader.ts`). A stopped instance lets go at once; a crashed one's lock
+  expires, and the other takes over within about 10 s. The `seq` primary key still stops a ball
+  being stored twice.
+- **The chat and Ask limits**, as a sliding window in a Redis sorted set, so a fan gets 5 messages
+  per 10 seconds in total, not per instance.
+- **Who is watching.** Each instance says every 3 s which matches its fans have open, so a ball
+  gets its live AI line when its only fans are on the other instance.
+
+Replay on reconnect reads Postgres, so it works the same on either instance. Each response and
+WebSocket connection carries an `X-Instance` header naming the instance, which the load test
+counts. Deleting `REDIS_URL` goes back to one instance.
 
 **The web client** keeps only the match being played and the one before it, works the scoreboard
 out from the balls it has (`web/src/match.ts`), and reconnects with backoff from 1 to 15 seconds.
@@ -98,7 +120,8 @@ in step.
 
 | Choice | Why | Cost |
 | --- | --- | --- |
-| One server process for API, hub and simulator | Fits one free Render instance; nothing to coordinate | No horizontal scaling: fan counts, rate limits and the commentary queue live in one process's memory. G1 (Redis pub/sub and a simulator lock) is the way to two instances |
+| G1's 2 instances inside one Render service | Render's free plan gives 750 hours a month per account, enough for one always-on service; a second service would be suspended in January | Both instances share one machine, so this shows the hub scaling across processes, not across machines; more instances behind a load balancer would use the same Redis code |
+| Redis pub/sub for messages between instances | Fast, ordered per publisher, and nothing to store | A message published while an instance is reconnecting to Redis is lost for its fans until they reconnect and replay from Postgres |
 | Postgres as the only store, with `seq` per match | Replay is a primary-key range read; one source of truth | Every ball is a database write before it is sent, which adds the database round trip to each delivery (still about 100 ms end to end in the load test) |
 | Score worked out from balls, not stored | It can never disagree with the balls | Recomputed on reads; fine at one match |
 | Commentary after the broadcast, with a built line as fallback | The feed never waits for the AI | A fan sometimes sees "Commentary coming…" or a plain line first |
