@@ -462,6 +462,15 @@ a { color: var(--pitch); font-weight: 600; }
 }
 .ask-count { right: 76px; }
 .ask-send { width: 64px; }
+.ask-mic {
+  flex: none; width: var(--tap); height: var(--tap); display: grid; place-items: center; cursor: pointer;
+  border: 1.5px solid var(--control-line); border-radius: var(--r-control); background: var(--card); color: var(--pitch);
+}
+/* Listening: red like the stop it is, with a soft pulse. */
+.ask-mic[aria-pressed="true"] { background: var(--wicket); border-color: var(--wicket); color: #fff; animation: listening 1.2s ease-in-out infinite; }
+@keyframes listening { 50% { box-shadow: 0 0 0 6px var(--wicket-tint); } }
+/* The mic sits between the box and the Ask button, so the counter moves left by its width and gap. */
+.chat-row:has(.ask-mic) .ask-count { right: 128px; }
 @media (prefers-reduced-motion: reduce) {
-  .ask, .ask-answer, .ask-thinking, .ask-refusal-card, .ask-dots span { animation: none; }
+  .ask, .ask-answer, .ask-thinking, .ask-refusal-card, .ask-dots span, .ask-mic { animation: none; }
 }
