@@ -191,21 +191,42 @@ const INVENTED_DETAIL = new RegExp(
     "clip|clips|clipped|hook|hooks|hooked|nudge|nudges|nudged|edge|edges|edged|nick|nicked|" +
     "defend|defends|defended|block|blocks|blocked|" +
     "cover|covers|point|mid-wicket|midwicket|mid-on|mid-off|long-on|long-off|fine leg|square leg|third man|" +
-    "slip|slips|gully|keeper|fielder|fielders|down the ground|" +
+    "slip|slips|gully|keeper|fielder|fielders|down the ground|umpire|umpires|" +
     "caught|catch|lbw|leg before|stumped|run out|clean bowled|bowled him)\\b",
   "i",
 );
 
+// Each extra by the words for it. A line naming one must be about a ball with that extra.
+const EXTRA_WORDS: [Ball["extraType"], RegExp][] = [
+  ["wide", /\bwides?\b/i],
+  ["no-ball", /\bno[- ]balls?\b|\boversteps?\b/i],
+  ["leg-bye", /\bleg[- ]byes?\b/i],
+  ["bye", /(?<!leg[- ])\bbyes?\b/i],
+];
+// An extra of any kind, which a ball with none can't have.
+const ANY_EXTRA = /\bextras?\b/i;
+// A wicket, which only a wicket ball can claim. "Out of the ground" is a six, not a wicket.
+const WICKET_CLAIM = /\b(wickets?|dismiss(ed|al)?|departs?)\b|\bout\b(?!\s+of\b)/i;
+
+/** Whether what a line says about extras and a wicket matches the ball. */
+function rightExtrasAndWicket(line: string, { extraType, wicket }: BallFacts) {
+  if (extraType === "none" && ANY_EXTRA.test(line)) return false;
+  if (EXTRA_WORDS.some(([type, words]) => type !== extraType && words.test(line))) return false;
+  return wicket || !WICKET_CLAIM.test(line);
+}
+
 /**
  * The AI's line if it is one short line whose numbers, in digits or words, all come from the facts,
  * that names no player but the ball's batter and bowler, makes no claim the ball data can't back up,
- * and does not call a scoring ball a dot ball. Otherwise null.
+ * claims no extra or wicket the ball didn't have, and does not call a scoring ball a dot ball.
+ * Otherwise null.
  */
 export function checkedLine(text: string, ball: BallFacts): string | null {
   const { runs } = ball;
   const line = text.trim().replace(/^["']|["']$/g, "").trim();
   if (!line || line.length > MAX_LENGTH || /\n/.test(line)) return null;
   if (NOT_IN_THE_DATA.test(line) || INVENTED_DETAIL.test(line)) return null;
+  if (!rightExtrasAndWicket(line, ball)) return null;
   const others = PLAYERS.filter((name) => name !== ball.batter && name !== ball.bowler);
   const own = new Set([ball.batter, ball.bowler].flatMap((name) => name.split(" ")));
   const named = others.flatMap((name) => name.split(" ")).filter((part) => !own.has(part));
