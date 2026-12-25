@@ -7,6 +7,7 @@ import { createOpenAiCompatible } from "./ai/openai-compatible.js";
 import { aiModerator, createModerator } from "./chat/moderation.js";
 import { createPool } from "./db/pool.js";
 import { createLiveServer } from "./server.js";
+import { createSummarizer } from "./summary/summary.js";
 
 const port = Number(process.env.PORT) || 3000;
 const jwtSecret = process.env.JWT_SECRET ?? "";
@@ -91,6 +92,8 @@ batchProviders.sort((a, b) => batchOrder.indexOf(a.name) - batchOrder.indexOf(b.
 const commentateBatch = createBatchCommentator(batchProviders.length > 0 ? createChain(batchProviders) : null, {
   timeoutMs: 150_000,
 });
+// One summary per finished innings, about one every 3 minutes, from the same providers as Ask.
+const summarize = createSummarizer(ai);
 if (ai) {
   console.log(`AI providers, in order: ${providers.map((p) => p.name).join(", ")}`);
   console.log(`AI providers for commentary, in order: ${commentaryProviders.map((p) => p.name).join(", ")}`);
@@ -111,6 +114,7 @@ const { server, hub, simulator } = createLiveServer({
   ai,
   commentate,
   commentateBatch,
+  summarize,
   webDir,
 });
 
