@@ -35,3 +35,10 @@ export interface ChatMessage {
   text: string;
   createdAt: string;
 }
+
+/** An AI summary of a finished innings, written once from its computed facts. */
+export interface InningsSummary {
+  innings: number;
+  summary: string;
+  highlights: string[];
+}

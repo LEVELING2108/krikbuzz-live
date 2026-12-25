@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AuthProvider } from "../src/auth";
 import { MatchScreen } from "../src/screens/MatchScreen";
 import { ball, balls } from "./balls";
-import { fakeApi, user } from "./fake-api";
+import { fakeApi, fakeSummaries, user } from "./fake-api";
 import { acceptSocket, FakeSocket, fakeSockets } from "./fake-socket";
 
 beforeEach(() => fakeSockets());
@@ -206,6 +206,28 @@ test("a page left open keeps only the match being played and the one before it",
   expect(screen.queryByText("Australia start the chase.")).not.toBeInTheDocument();
   expect(screen.getByText("A new match begins.")).toBeInTheDocument();
   expect(screen.getByText("And another one.")).toBeInTheDocument();
+});
+
+const allOut = balls(1, ["W", "W", "W", "W", "W", "W", "W", "W", "W", "W"]);
+const indiaSummary = { innings: 1, summary: "India were bowled out for 0.", highlights: ["Ten wickets.", "No runs.", "Over fast."] };
+
+test("an innings summary already written shows under its innings break", async () => {
+  fakeApi(list, { status: 200, body: { balls: [...allOut, ...balls(2, [1])] } });
+  fakeSummaries([indiaSummary]);
+  open();
+  const card = await screen.findByRole("region", { name: "India innings summary" });
+  expect(card).toHaveTextContent("India were bowled out for 0.");
+  expect(within(card).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Ten wickets.", "No runs.", "Over fast."]);
+});
+
+test("a new innings summary appears as it arrives", async () => {
+  fakeApi(list, { status: 200, body: { balls: [...allOut, ...balls(2, [1])] } });
+  open();
+  await screen.findByRole("region", { name: "Scoreboard" });
+  await acceptSocket();
+  expect(screen.queryByRole("region", { name: "India innings summary" })).not.toBeInTheDocument();
+  act(() => FakeSocket.last.receive({ type: "summary", matchId: "demo", ...indiaSummary }));
+  expect(screen.getByRole("region", { name: "India innings summary" })).toHaveTextContent("India were bowled out for 0.");
 });
 
 test("a commentary line replaces the one still coming", async () => {

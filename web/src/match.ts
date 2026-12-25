@@ -1,3 +1,5 @@
+import type { InningsSummary } from "./types";
+
 /**
  * The scoreboard and feed, worked out from the balls alone. The same rules as the server's
  * simulator and scoreboard (server/src/simulator/engine.ts, server/src/matches/): the web app is a
@@ -180,15 +182,17 @@ export type FeedItem =
   | { kind: "over"; key: string; text: string }
   | { kind: "innings"; key: string; text: string }
   | { kind: "break"; key: string; title: string; text: string }
-  | { kind: "result"; key: string; text: string; detail: string };
+  | { kind: "result"; key: string; text: string; detail: string }
+  | { kind: "summary"; key: string; title: string; summary: string; highlights: string[] };
 
 /**
  * The feed, newest first: each ball, a row at the end of each over, where each innings began, the
  * score at each innings break and each match's result.
  */
-export function feedItems(teams: Teams, balls: Ball[]): FeedItem[] {
+export function feedItems(teams: Teams, balls: Ball[], summaries: InningsSummary[] = []): FeedItem[] {
   const items: FeedItem[] = [];
   const totals = new Map<number, Total>();
+  const summaryOf = new Map(summaries.map((s) => [s.innings, s]));
 
   for (const [innings, these] of byInnings(balls)) {
     const team = battingTeam(teams, innings);
@@ -204,6 +208,14 @@ export function feedItems(teams: Teams, balls: Ball[]): FeedItem[] {
 
     const done = total(these);
     totals.set(innings, done);
+    // Pushed before the break or result, so it shows just below it, newest first.
+    const summary = summaryOf.get(innings);
+    if (summary) {
+      items.push({
+        kind: "summary", key: `summary-${innings}`, title: `${team} innings summary`,
+        summary: summary.summary, highlights: summary.highlights,
+      });
+    }
     const chasing = innings % 2 === 0;
     const batFirst = totals.get(innings - 1);
     if (!chasing && finished(done, null)) {

@@ -15,6 +15,7 @@ function connect(since = 10) {
   const states: LiveState[] = [];
   const boards: unknown[] = [];
   const chats: unknown[] = [];
+  const summaries: unknown[] = [];
   const stop = connectLive({
     matchId: "demo",
     since,
@@ -23,8 +24,9 @@ function connect(since = 10) {
     onState: (state) => states.push(state),
     onLeaderboard: (rows) => boards.push(rows),
     onChat: (message) => chats.push(message),
+    onSummary: (summary) => summaries.push(summary),
   });
-  return { balls, lines, states, stop, boards, chats };
+  return { balls, lines, states, stop, boards, chats, summaries };
 }
 
 const withSeq = (seq: number) => ({ type: "ball", ...ball(1, 1, 1, 0), seq });
@@ -141,4 +143,13 @@ test("a chat message is passed on", () => {
   FakeSocket.last.receive({ type: "chat", matchId: "demo", message });
   FakeSocket.last.receive({ type: "chat", matchId: "demo" }); // No message: ignored.
   expect(live.chats).toEqual([message]);
+});
+
+test("an innings summary is passed on", () => {
+  const live = connect();
+  FakeSocket.last.open();
+  const summary = { innings: 3, summary: "India made 150/6.", highlights: ["One.", "Two.", "Three."] };
+  FakeSocket.last.receive({ type: "summary", matchId: "demo", ...summary });
+  FakeSocket.last.receive({ type: "summary", matchId: "demo", innings: 4 }); // No text: ignored.
+  expect(live.summaries).toEqual([summary]);
 });

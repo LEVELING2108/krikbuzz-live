@@ -45,6 +45,16 @@ function Row({ item }: { item: FeedItem }) {
           <p>{item.text}</p>
         </div>
       );
+    case "summary":
+      return (
+        <section className="feed-card feed-summary" aria-label={item.title}>
+          <h2>{item.title}</h2>
+          <p>{item.summary}</p>
+          <ul>
+            {item.highlights.map((highlight, i) => <li key={i}>{highlight}</li>)}
+          </ul>
+        </section>
+      );
     case "result":
       return (
         <div className="feed-card">
