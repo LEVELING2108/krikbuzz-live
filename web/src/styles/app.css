@@ -100,6 +100,26 @@ a { color: var(--pitch); font-weight: 600; }
 .match-list h1 { font-size: 24px; line-height: 30px; margin: 0 0 var(--s1); }
 .match-list .muted { margin: var(--s1) 0 0; }
 .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s3); }
+
+/* Wicket alerts, under a match's card: a switch, and a line saying what happened when there is one. */
+.alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); margin: var(--s1) 0 0; font: 500 14px var(--font-text); }
+.alerts a { display: inline-flex; align-items: center; min-height: var(--tap); }
+.alerts-switch {
+  display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s1) 0 0;
+  border: 0; background: none; color: var(--ink); font: 600 14px var(--font-text); cursor: pointer;
+}
+.alerts-switch:disabled { cursor: progress; opacity: .6; }
+.alerts-track { position: relative; width: 40px; height: 24px; border-radius: 12px; background: var(--control-line); transition: background var(--t-fast); }
+.alerts-thumb {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; transition: transform var(--t-fast) var(--ease-out);
+}
+.alerts-switch[aria-checked="true"] .alerts-track { background: var(--pitch); }
+.alerts-switch[aria-checked="true"] .alerts-thumb { transform: translateX(16px); }
+.alerts-note { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .alerts-track, .alerts-thumb { transition: none; }
+}
 .card { background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-card); }
 .match-card {
   display: flex; align-items: center; gap: var(--s3); padding: var(--s4);

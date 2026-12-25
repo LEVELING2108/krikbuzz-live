@@ -20,7 +20,7 @@ interface Auth {
   login: (details: { email: string; password: string }) => Promise<void>;
   logout: () => void;
   /** Calls the API as the logged-in user. A 401 means the login has expired, so it logs out. */
-  call: <T>(path: string, options?: { method?: "GET" | "POST"; body?: unknown }) => Promise<T>;
+  call: <T>(path: string, options?: { method?: "GET" | "POST" | "DELETE"; body?: unknown }) => Promise<T>;
 }
 
 const STORAGE_KEY = "krikbuzz-auth";
