@@ -12,6 +12,7 @@
  * w32tm /stripchart /computer:time.windows.com /dataonly /samples:5), so it is taken off the delays.
  */
 import { parseArgs } from "node:util";
+import { WebSocket } from "ws";
 import { loadReport, MAX_DELAY_MS, type Receipt } from "./load-report.js";
 
 const { values } = parseArgs({
@@ -82,11 +83,17 @@ const watch = setInterval(() => {
   tick = now;
 }, 20);
 
+const instances = new Map<string, number>();
 console.log(`${clients} fans of "${matchId}" at ${base}, from ball ${since}, for ${seconds} s`);
 for (let i = 0; i < clients; i++) {
   const receipts: Receipt[] = [];
   fans.push(receipts);
   const socket = new WebSocket(wsUrl);
+  // With G1 on, which of the instances this fan landed on.
+  socket.on("upgrade", (response) => {
+    const name = String(response.headers["x-instance"] ?? "one instance (no X-Instance header)");
+    instances.set(name, (instances.get(name) ?? 0) + 1);
+  });
   socket.addEventListener("open", () => {
     opened += 1;
     openedAt[i] = Date.now();
@@ -126,6 +133,7 @@ Joining:        ${report.joining.balls} stored while fans were connecting: check
 Delay:          median ${report.delayMs.median} ms, 95th percentile ${report.delayMs.p95} ms, max ${report.delayMs.max} ms
 Spread:         median ${report.spreadMs.median} ms, max ${report.spreadMs.max} ms (first fan to last, per ball)
 Incomplete:     ${report.incompleteFans} fans missed a ball, got one twice or out of order (joining balls included)
+Instances:      ${[...instances].map(([name, count]) => `${count} fans on ${name}`).join(", ")}
 Clock offset:   ${clockOffsetMs} ms taken off the delays
 Result:         ${passed ? "PASS" : "FAIL"} (once all fans are connected, every fan gets every ball, in order, within ${MAX_DELAY_MS} ms)`);
 

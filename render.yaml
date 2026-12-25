@@ -24,6 +24,9 @@ services:
         sync: false
       - key: DATABASE_CA_CERT
         sync: false
+      # G1: set to the Valkey (Redis) service URI to run 2 instances; leave unset for one.
+      - key: REDIS_URL
+        sync: false
       - key: SEED_ADMIN_PASSWORD
         sync: false
       - key: SEED_FAN_PASSWORD

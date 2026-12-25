@@ -1,0 +1,148 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createChain, type Provider } from "./ai/chain.js";
+import { createBatchCommentator, createCommentator } from "./ai/commentary.js";
+import { createGemini } from "./ai/gemini.js";
+import { createOpenAiCompatible } from "./ai/openai-compatible.js";
+import { aiModerator, createModerator } from "./chat/moderation.js";
+import { createPool } from "./db/pool.js";
+import { runWhileLeader } from "./live/leader.js";
+import { connectRedis } from "./live/redis.js";
+import { createLiveServer } from "./server.js";
+import { createSummarizer } from "./summary/summary.js";
+
+// One instance of the server. index.ts runs one, or, with REDIS_URL set, two that share Redis (G1).
+const port = Number(process.env.PORT) || 3000;
+const jwtSecret = process.env.JWT_SECRET ?? "";
+if (jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
+
+// With several instances: the lock that lets one of them run the simulator. A dead instance's lock
+// expires after ttlMs, so another takes over within about 10 seconds.
+const LEADER_TIMING = { ttlMs: 10_000, renewMs: 3000 };
+const shared = process.env.REDIS_URL ? await connectRedis(process.env.REDIS_URL) : null;
+if (shared) console.log(`Instance ${shared.instance} connected to Redis`);
+
+// Providers are tried in this order. One without a key is left out. With no keys at all, chat
+// uses the word filter alone and commentary uses the template.
+const env = process.env;
+
+/** Every provider with a key, each giving up after timeoutMs. */
+function providersWith(timeoutMs: number): Provider[] {
+  const providers: Provider[] = [];
+  if (env.GEMINI_API_KEY) {
+    const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    providers.push({ name: "Gemini", generate: createGemini({ apiKey: env.GEMINI_API_KEY, model, timeoutMs }) });
+  }
+  if (env.GROQ_API_KEY) {
+    const model = env.GROQ_MODEL || "openai/gpt-oss-20b";
+    // GPT-OSS models reason before answering, and the reasoning counts towards the output limit:
+    // keep it short, leave it out of the reply, and give it room.
+    const reasoning = model.startsWith("openai/gpt-oss")
+      ? { extraBody: { reasoning_effort: "low", include_reasoning: false }, extraOutputTokens: 400 }
+      : {};
+    const generate = createOpenAiCompatible({
+      name: "Groq",
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: env.GROQ_API_KEY,
+      model,
+      timeoutMs,
+      ...reasoning,
+    });
+    providers.push({ name: "Groq", generate });
+  }
+  if (env.OPENROUTER_API_KEY) {
+    const generate = createOpenAiCompatible({
+      name: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      apiKey: env.OPENROUTER_API_KEY,
+      model: env.OPENROUTER_MODEL || "google/gemma-4-26b-a4b-it:free",
+      timeoutMs,
+    });
+    providers.push({ name: "OpenRouter", generate });
+  }
+
+  if (env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_API_TOKEN) {
+    const generate = createOpenAiCompatible({
+      name: "Cloudflare",
+      baseUrl: `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`,
+      apiKey: env.CLOUDFLARE_API_TOKEN,
+      model: env.CLOUDFLARE_MODEL || "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+      outputLimitField: "max_tokens",
+      timeoutMs,
+    });
+    providers.push({ name: "Cloudflare", generate });
+  }
+  return providers;
+}
+
+// Generous, because thinking models can take a few seconds. Commentary never delays the feed.
+const providers = providersWith(6000);
+
+const ai = providers.length > 0 ? createChain(providers) : null;
+// Commentary asks for a line on every watched ball, far more calls than chat and questions. It
+// starts with the provider that has the largest free daily allowance, so it does not use up the
+// smaller allowances that moderation and Ask the match depend on.
+const commentaryProviders = [
+  ...providers.filter((p) => p.name === "Cloudflare"),
+  ...providers.filter((p) => p.name !== "Cloudflare"),
+];
+const commentaryAi = providers.length > 0 ? createChain(commentaryProviders) : null;
+const moderator = createModerator(ai ? aiModerator(ai) : null);
+// Only balls someone is watching reach the live commentator. At one ball every 2.9 seconds, about
+// 21 a minute, this budget lets each of them use the AI. Each provider gives up after 6 seconds, so the timeout
+// leaves time for all four.
+const commentate = createCommentator(commentaryAi, { perMinute: 30, timeoutMs: 25_000 });
+// Balls nobody watched get their AI lines in one call per innings, about 500 calls a day instead of
+// one per ball. A batch of about 60 lines takes longer to write, so each provider gets 30 seconds.
+// Gemini and Cloudflare go first: their free allowances suit a few large calls.
+const batchProviders = providersWith(30_000);
+const batchOrder = ["Gemini", "Cloudflare", "Groq", "OpenRouter"];
+batchProviders.sort((a, b) => batchOrder.indexOf(a.name) - batchOrder.indexOf(b.name));
+const commentateBatch = createBatchCommentator(batchProviders.length > 0 ? createChain(batchProviders) : null, {
+  timeoutMs: 150_000,
+});
+// One summary per finished innings, about one every 3 minutes, from the same providers as Ask.
+const summarize = createSummarizer(ai);
+if (ai) {
+  console.log(`AI providers, in order: ${providers.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for commentary, in order: ${commentaryProviders.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for batch commentary, in order: ${batchProviders.map((p) => p.name).join(", ")}`);
+}
+else console.warn("No AI key is set: AI features use their fallbacks");
+
+// The built web app sits beside the server in the repo. In production it is served from here, so
+// the app and the API share one address. Locally, Vite serves the app instead.
+const webBuild = fileURLToPath(new URL("../../web/dist", import.meta.url));
+const webDir = existsSync(`${webBuild}/index.html`) ? webBuild : null;
+console.log(webDir ? `Serving the web app from ${webDir}` : "No web build found: serving the API only");
+
+const { server, hub, simulator } = createLiveServer({
+  // Two instances, and two more during a deploy, share the database's connections.
+  pool: createPool(undefined, undefined, shared ? 4 : 8),
+  jwtSecret,
+  moderator,
+  ai,
+  commentate,
+  commentateBatch,
+  summarize,
+  webDir,
+  bus: shared?.bus,
+  limits: shared?.limits,
+  instance: shared?.instance ?? null,
+});
+let leader: ReturnType<typeof runWhileLeader> | null = null;
+
+server.listen(port, () => {
+  console.log(`Server listening on port ${port}`);
+  if (shared) leader = runWhileLeader(simulator, shared.lock(LEADER_TIMING), LEADER_TIMING);
+  else simulator.start();
+});
+
+// The host sends SIGTERM before replacing this instance during a deploy.
+process.once("SIGTERM", async () => {
+  // Lets go of the simulator lock, so the other instance takes over at once.
+  await (leader ? leader.stop() : simulator.stop());
+  await hub.close();
+  await shared?.close();
+  process.exit(0);
+});
