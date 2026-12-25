@@ -13,9 +13,9 @@ trying the rest; you can also sign up as a new fan.
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Admin | `admin@example.com` | `KrikbuzzAdmin-2026` |
-| Fan | `fan1@example.com` | `KrikbuzzFan-2026` |
-| Fan | `fan2@example.com` | `KrikbuzzFan-2026` |
+| Admin | `admin@example.com` | `Krik-Admin-2612` |
+| Fan | `fan1@example.com` | `Krik-fan-2612` |
+| Fan | `fan2@example.com` | `Krik-fan-2612` |
 
 An admin can bowl an extra ball from the match screen but cannot predict; there is no way to stop
 the `demo` match.
