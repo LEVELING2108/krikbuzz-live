@@ -5,7 +5,7 @@ import { requireAuth } from "../auth/middleware.js";
 import type { User } from "../auth/users.js";
 import { listCurrentMatchBalls } from "../matches/balls.js";
 import { findMatch } from "../matches/matches.js";
-import { matchFacts } from "./facts.js";
+import { matchFacts, type MatchFacts } from "./facts.js";
 import { simpleAnswer } from "./simple-answers.js";
 
 const MAX_QUESTION = 200;
@@ -25,12 +25,22 @@ exactly UNKNOWN.`;
 
 const numbersIn = (text: string) => text.match(/\d+(?:\.\d+)?/g) ?? [];
 
-/** The AI's answer if every number in it comes from the facts, otherwise null. */
+// The word the AI replies with when the facts don't say. It sometimes puts it inside a sentence.
+const UNKNOWN = /\bunknown\b/i;
+
+/** The AI's answer if it has one and every number in it comes from the facts, otherwise null. */
 function checkedAnswer(text: string, facts: object): string | null {
   const answer = text.trim();
-  if (!answer || answer === "UNKNOWN" || answer.length > MAX_ANSWER) return null;
+  if (!answer || UNKNOWN.test(answer) || answer.length > MAX_ANSWER) return null;
   const known = new Set(numbersIn(JSON.stringify(facts)));
   return numbersIn(answer).every((number) => known.has(number)) ? answer : null;
+}
+
+/** The answer when the AI has none. The facts leave out a target until there is one, so the AI can't
+ * say why it is missing, but the code can. */
+function answerInstead(facts: MatchFacts, question: string): string {
+  const noTargetYet = !facts.chase && /\btarget\b/i.test(question);
+  return (noTargetYet && simpleAnswer(facts, question)) || CANNOT_ANSWER;
 }
 
 export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs, limits }: AppDeps): Router {
@@ -83,7 +93,7 @@ export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs, limits }: AppDeps
       return;
     }
     const answer = "refused" in reply ? null : checkedAnswer(reply.text, facts);
-    res.json({ answer: answer ?? CANNOT_ANSWER });
+    res.json({ answer: answer ?? answerInstead(facts, question) });
   });
 
   return router;
