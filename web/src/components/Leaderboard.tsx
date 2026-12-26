@@ -2,12 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { reducedMotion } from "../motion";
 import type { LeaderboardRow } from "../types";
 import { ErrorState } from "./States";
 
 type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; rows: LeaderboardRow[] };
-
-const reducedMotion = () => typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * The match's top 100 fans. Loads once, then takes each new table the server sends live when

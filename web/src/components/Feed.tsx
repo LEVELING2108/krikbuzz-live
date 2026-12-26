@@ -1,4 +1,4 @@
-import { overLabel, type FeedItem } from "../match";
+import { badge, overLabel, type Ball, type FeedItem } from "../match";
 import { BallBadge } from "./BallBadge";
 
 /** Ball by ball, newest first, with where overs, innings and matches end. */
@@ -10,10 +10,16 @@ export function Feed({ items, freshAfter = Infinity }: { items: FeedItem[]; fres
       {items.map((item) => {
         // Balls that arrive while watching slide in; the ones loaded with the page don't.
         const fresh = item.kind === "ball" && item.ball.seq > freshAfter;
-        return <li key={item.key} className={`feed-${item.kind}${fresh ? " feed-fresh" : ""}`}><Row item={item} /></li>;
+        return <li key={item.key} className={`feed-${item.kind}${fresh ? ` feed-fresh${moment(item.ball)}` : ""}`}><Row item={item} /></li>;
       })}
     </ul>
   );
+}
+
+/** The classes that light up a four, a six or a wicket as it arrives, in its badge's colour. */
+function moment(ball: Ball) {
+  const { kind } = badge(ball);
+  return kind === "four" || kind === "six" || kind === "wicket" ? ` feed-moment feed-moment-${kind}` : "";
 }
 
 function Row({ item }: { item: FeedItem }) {
