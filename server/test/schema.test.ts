@@ -49,7 +49,8 @@ test("each migration is applied once, even when two runs start together", async 
     "007_remove_chat_limit_test.sql",
   ]);
   expect(await migrate(db.pool)).toEqual([]);
-});
+  // Longer than usual: every test file migrates its own schema, and they queue for one lock.
+}, 20_000);
 
 test("the deploy-check accounts go, with their chat and picks, and every other fan's stay", async () => {
   const kept = ["fan@example.com", "livecheck@gmail.com", "mylivecheck@example.com"];
