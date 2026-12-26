@@ -307,6 +307,7 @@ Every ball gets an AI commentary line, and the feed never waits for one:
 
 - While at least one fan has the match open, each ball goes to the AI as it is bowled (up to 30 a minute).
 - A ball nobody is watching first gets a line built from the ball. When its innings ends, one AI call writes the lines for all such balls of the innings at once, and they replace the built lines. That is about 500 AI calls a day instead of one per ball, about 30,000, which no free quota covers. Batches ask Gemini first, then Cloudflare, Groq and OpenRouter, with 30 seconds each.
+- A batch reply with the wrong number of lines can't be matched to its balls. It is asked for once more in two halves, and only a half that comes back wrong again keeps its built lines.
 - A watched ball whose AI line failed joins the next batch.
 - Every AI line is checked before it is used. It must name no player but the ball's batter and bowler, use only the ball's own numbers, claim no extra or wicket the ball didn't have, and make no claim the ball data can't support (free hits, milestones, partnerships, what came before or after, and details the data never has: conditions, the delivery, the shot, the field, the umpire or how a batter got out). A line that fails keeps the built line.
 - A line must also read well: one that says the runs twice, or uses flat phrases such as "bowls to", is rejected too. The AI is given each fact once, a few examples of the style, and the words to begin with, which change from one ball to the next.

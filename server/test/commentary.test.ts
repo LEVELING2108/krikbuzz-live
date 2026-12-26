@@ -358,13 +358,64 @@ test("a line in the batch that breaks the rules is left out, and only that ball 
 
 test.each([
   ["is not a list of lines", "Great over!"],
-  ["has the wrong number of lines", JSON.stringify(["Mehta takes 1.", "Mehta hits 4."])],
+  ["has the wrong number of lines every time", JSON.stringify(Array(9).fill("Mehta takes 1."))],
   ["fails", new Error("quota used up")],
 ])("when the AI's batch reply %s, no ball gets a line, and nothing throws", async (_label, reply) => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(await createBatchCommentator(fakeAi(reply).generate)(unwatched)).toEqual(new Map());
   warn.mockRestore();
+  error.mockRestore();
+});
+
+/** A stand-in AI that gives each batch call the next reply, and records how many balls it was sent. */
+function batchAi(replies: (string | Error)[]) {
+  const sizes: number[] = [];
+  const generate: Generate = async ({ input }) => {
+    sizes.push(JSON.parse(input).length);
+    const reply = replies[sizes.length - 1];
+    if (reply === undefined) throw new Error("asked too often");
+    if (reply instanceof Error) throw reply;
+    return { text: reply };
+  };
+  return { generate, sizes };
+}
+
+const linesFor = (count: number) => JSON.stringify(Array(count).fill("Mehta takes on Thornton."));
+const five = [21, 22, 23, 24, 25].map((seq) => ({ ...ball(1), seq }));
+
+// On the live link, about 1 innings in 6 came back with the wrong number of lines and lost them all.
+test.each([
+  ["the wrong number of lines", linesFor(4)],
+  ["something that is not a list", "Great over!"],
+])("a batch that comes back as %s is asked for again in two halves", async (_label, bad) => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const ai = batchAi([bad, linesFor(3), linesFor(2)]);
+  const lines = await createBatchCommentator(ai.generate)(five);
+  expect(ai.sizes).toEqual([5, 3, 2]);
+  expect([...lines.keys()]).toEqual([21, 22, 23, 24, 25]);
+  log.mockRestore();
+});
+
+test.each([
+  ["comes back wrong again", linesFor(9)],
+  ["fails", new Error("quota used up")],
+])("when one half %s, only its balls keep the template, and it is not asked for again", async (_label, bad) => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const ai = batchAi([linesFor(4), bad, linesFor(2)]);
+  const lines = await createBatchCommentator(ai.generate)(five);
+  expect(ai.sizes).toEqual([5, 3, 2]);
+  expect([...lines.keys()]).toEqual([24, 25]);
+  warn.mockRestore();
+  error.mockRestore();
+});
+
+test("a batch that fails outright is not asked for again: every provider has already been tried", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const ai = batchAi([new Error("quota used up")]);
+  expect(await createBatchCommentator(ai.generate)(five)).toEqual(new Map());
+  expect(ai.sizes).toEqual([5]);
   error.mockRestore();
 });
 
