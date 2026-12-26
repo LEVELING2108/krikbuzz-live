@@ -129,7 +129,10 @@ in step.
   bucket, 3 for either bucket next to it, 0 otherwise. The brief says "the next one"; we read it
   as either neighbouring bucket.
 - **Chat**: 5 messages per 10 seconds per fan (429 with `Retry-After`), then a word filter, then
-  the AI (up to 5 seconds). Abuse answers 422.
+  the AI (up to 5 seconds). Abuse answers 422. The filter (`server/src/chat/moderation.ts`) sees
+  through stretched, masked and spelled-out words, and knows common Hindi spellings, threats and
+  insults aimed at "you". It decides alone when the AI can't answer; insults with no such words
+  need the AI.
 - **Ask the match**: the server computes the facts from the stored balls in code (`server/src/ask/facts.ts`),
   and the AI sees only those facts and the question. An answer with any number not in the facts,
   or no answer, becomes "I can only answer from this match's data". 5 questions a minute per fan;
