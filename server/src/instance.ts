@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createChain, type Provider } from "./ai/chain.js";
+import { createChain, withoutReserved, type Provider } from "./ai/chain.js";
 import { createBatchCommentator, createCommentator } from "./ai/commentary.js";
 import { createGemini } from "./ai/gemini.js";
 import { createOpenAiCompatible } from "./ai/openai-compatible.js";
@@ -86,20 +86,21 @@ const ai = providers.length > 0 ? createChain(providers) : null;
 // Commentary asks for a line on every watched ball, far more calls than chat and questions. It
 // starts with the provider that has the largest free daily allowance, so it does not use up the
 // smaller allowances that moderation and Ask the match depend on.
+const forCommentary = withoutReserved(providers);
 const commentaryProviders = [
-  ...providers.filter((p) => p.name === "Cloudflare"),
-  ...providers.filter((p) => p.name !== "Cloudflare"),
+  ...forCommentary.filter((p) => p.name === "Cloudflare"),
+  ...forCommentary.filter((p) => p.name !== "Cloudflare"),
 ];
 const commentaryAi = providers.length > 0 ? createChain(commentaryProviders) : null;
 const moderator = createModerator(ai ? aiModerator(ai) : null);
 // Only balls someone is watching reach the live commentator. At one ball every 2.9 seconds, about
 // 21 a minute, this budget lets each of them use the AI. Each provider gives up after 6 seconds, so the timeout
-// leaves time for all four.
+// leaves time for all of them.
 const commentate = createCommentator(commentaryAi, { perMinute: 30, timeoutMs: 25_000 });
 // Balls nobody watched get their AI lines in one call per innings, about 500 calls a day instead of
 // one per ball. A batch of about 60 lines takes longer to write, so each provider gets 30 seconds.
 // Gemini and Cloudflare go first: their free allowances suit a few large calls.
-const batchProviders = providersWith(30_000);
+const batchProviders = withoutReserved(providersWith(30_000));
 const batchOrder = ["Gemini", "Cloudflare", "Groq", "OpenRouter"];
 batchProviders.sort((a, b) => batchOrder.indexOf(a.name) - batchOrder.indexOf(b.name));
 const commentateBatch = createBatchCommentator(batchProviders.length > 0 ? createChain(batchProviders) : null, {

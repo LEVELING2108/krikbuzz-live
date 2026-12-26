@@ -135,7 +135,9 @@ in step.
   need the AI.
 - **Ask the match**: the server computes the facts from the stored balls in code (`server/src/ask/facts.ts`),
   and the AI sees only those facts and the question. An answer with any number not in the facts,
-  or no answer, becomes "I can only answer from this match's data". 5 questions a minute per fan;
+  or no answer, becomes "I can only answer from this match's data". When no AI replies, code answers
+  the common questions from the same facts (`server/src/ask/simple-answers.ts`) and says what it can
+  answer otherwise. 5 questions a minute per fan;
   up to 10 seconds for the AI.
 - **Commentary**: each AI line is checked against its ball before use (`checkedLine` in
   `server/src/ai/commentary.ts`): only the ball's own numbers and players, no extra or wicket the

@@ -170,8 +170,8 @@ using only free tiers; keeping the design files out of the public repo.
 
 **What the AI in the app is allowed to do.** It never decides a number: scores and facts are
 computed in code, AI lines are checked against the data, and when the AI fails or is out of quota
-the app falls back to built lines (commentary), the word filter (chat) or an "unavailable"
-message (Ask).
+the app falls back to built lines (commentary), the word filter (chat) or answers worked out in
+code for the common questions (Ask).
 
 ## Run locally
 
@@ -294,7 +294,7 @@ Render builds the web client and the server, and the server serves the built cli
 
 ### AI providers
 
-Chat moderation and Ask the match ask Gemini first, then Groq, then OpenRouter, then Cloudflare Workers AI. Ball commentary makes far more calls, so it asks Cloudflare first, whose free daily allowance is the largest, and then the others in the same order. A provider whose key is not set is skipped. One that fails or times out (6 seconds) passes the request to the next, and one that reports its quota is used up is skipped for 10 minutes. If no provider answers, chat uses the word filter alone and commentary uses a line built from the ball.
+Chat moderation and Ask the match ask Gemini first, then Groq, then OpenRouter, then Cloudflare Workers AI. Ball commentary makes far more calls, so it asks Cloudflare first, whose free daily allowance is the largest, and then the others in the same order. It never uses Groq, which is kept for Ask, chat and the innings summaries, unless Groq is the only key set. A provider whose key is not set is skipped. One that fails or times out (6 seconds) passes the request to the next, and one that reports its quota is used up is skipped for 10 minutes. If no provider answers, chat uses the word filter alone, commentary uses a line built from the ball, and Ask answers common questions (score, top scorer, wickets, target, a player's figures) in code from the same facts.
 
 | Key | Model, unless overridden |
 | --- | --- |
@@ -306,7 +306,7 @@ Chat moderation and Ask the match ask Gemini first, then Groq, then OpenRouter, 
 Every ball gets an AI commentary line, and the feed never waits for one:
 
 - While at least one fan has the match open, each ball goes to the AI as it is bowled (up to 30 a minute).
-- A ball nobody is watching first gets a line built from the ball. When its innings ends, one AI call writes the lines for all such balls of the innings at once, and they replace the built lines. That is about 500 AI calls a day instead of one per ball, about 30,000, which no free quota covers. Batches ask Gemini first, then Cloudflare, Groq and OpenRouter, with 30 seconds each.
+- A ball nobody is watching first gets a line built from the ball. When its innings ends, one AI call writes the lines for all such balls of the innings at once, and they replace the built lines. That is about 500 AI calls a day instead of one per ball, about 30,000, which no free quota covers. Batches ask Gemini first, then Cloudflare and OpenRouter, with 30 seconds each.
 - A batch reply with the wrong number of lines can't be matched to its balls. It is asked for once more in two halves, and only a half that comes back wrong again keeps its built lines.
 - A watched ball whose AI line failed joins the next batch.
 - Every AI line is checked before it is used. It must name no player but the ball's batter and bowler, use only the ball's own numbers, claim no extra or wicket the ball didn't have, and make no claim the ball data can't support (free hits, milestones, partnerships, what came before or after, and details the data never has: conditions, the delivery, the shot, the field, the umpire or how a batter got out). A line that fails keeps the built line.

@@ -6,11 +6,14 @@ import type { User } from "../auth/users.js";
 import { listCurrentMatchBalls } from "../matches/balls.js";
 import { findMatch } from "../matches/matches.js";
 import { matchFacts } from "./facts.js";
+import { simpleAnswer } from "./simple-answers.js";
 
 const MAX_QUESTION = 200;
 const MAX_ANSWER = 400;
 
 export const CANNOT_ANSWER = "I can only answer from this match's data, and it doesn't cover that.";
+/** Said when no AI answers and the code has no answer of its own. */
+export const SIMPLE_ONLY = "The AI is busy, so I can only answer simple questions right now, such as the score, the top scorer, the wickets or the target.";
 const NO_BALLS = "No balls have been bowled yet, so there is nothing to answer from.";
 
 const INSTRUCTION = `You answer fans' questions about a live cricket match. The input is JSON with
@@ -60,13 +63,14 @@ export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs, limits }: AppDeps
       res.json({ answer: NO_BALLS });
       return;
     }
-    if (!ai) {
-      res.status(503).json({ error: "Ask the match is unavailable right now" });
-      return;
-    }
 
     // The AI sees only these facts, worked out in code, so it has nothing else to quote.
     const facts = matchFacts(match, balls);
+    const withoutAi = () => res.json({ answer: simpleAnswer(facts, question) ?? SIMPLE_ONLY });
+    if (!ai) {
+      withoutAi();
+      return;
+    }
     let reply;
     try {
       reply = await withTimeout(
@@ -74,8 +78,8 @@ export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs, limits }: AppDeps
         askTimeoutMs,
       );
     } catch (error) {
-      console.error("Ask the match failed:", (error as Error).message);
-      res.status(503).json({ error: "Ask the match is unavailable right now" });
+      console.error("Ask the match got no AI answer, so the code answered:", (error as Error).message);
+      withoutAi();
       return;
     }
     const answer = "refused" in reply ? null : checkedAnswer(reply.text, facts);
