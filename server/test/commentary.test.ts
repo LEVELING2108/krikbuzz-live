@@ -250,6 +250,31 @@ test.each([
   expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(reply);
 });
 
+// The small live model writes the name of the "start" field before the words in it.
+test.each([
+  [ball(1), "Start Thornton gives Mehta a single.", "Thornton gives Mehta a single."],
+  [ball(1), "Start, a single for Mehta off Thornton.", "A single for Mehta off Thornton."],
+  [ball(2), 'Start: "Mehta" scores 2 runs off Thornton.', "Mehta scores 2 runs off Thornton."],
+  [ball(4), "Start Thornton concedes a FOUR to Mehta!", "Thornton concedes a FOUR to Mehta!"],
+])("the label is taken off the AI line for %o: %j", async (delivery, reply, line) => {
+  expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(line);
+});
+
+test.each([
+  ["that it was the batter's first run", ball(1), "Mehta gets off the mark with a single off Thornton."],
+  ["where the ball went", ball(5, "no-ball"), "A gift for Mehta, five runs down the track."],
+  ["how the bowler has been bowling", ball(0), "Thornton keeps Mehta quiet in a tight spell."],
+  ["how old the batter is", ball(0), "A quiet dot ball from the young batsman, Mehta."],
+  ["the batter was bowling", ball(1, "bye"), "Mehta gets a bye off his own bowling."],
+  ["the bowler scored off the batter", ball(1), "Max Thornton gets away with a single off Aarav Mehta."],
+  ["the bowler scored off the batter, by surname", ball(4), "Thornton takes FOUR off Mehta!"],
+  ["the batter gave runs away", ball(2), "Mehta concedes 2 to Thornton."],
+])("the template is used when the AI line says %s", async (_label, delivery, reply) => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(templateLine(delivery));
+  log.mockRestore();
+});
+
 test("the AI is told not to invent conditions, the delivery, the shot, the field or the dismissal", async () => {
   const ai = fakeAi("unused");
   await createCommentator(ai.generate)(four);

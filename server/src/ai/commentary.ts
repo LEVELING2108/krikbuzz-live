@@ -137,7 +137,7 @@ function styleOf(ball: BallFacts): { starts: string[]; examples: string[] } {
     case 1:
       return {
         starts: [batter, bowler, "Easily done!"],
-        examples: [`${batter} sneaks a single off ${bowler}.`, `${bowler} lets ${batter} get away with a single.`, `Just a single for ${batter} off ${bowler}.`],
+        examples: [`${batter} sneaks a single off ${bowler}.`, `${bowler} concedes a single to ${batter}.`, `Just a single for ${batter} off ${bowler}.`],
       };
     case 4:
       return {
@@ -324,7 +324,7 @@ function parseList(text: string): string[] | null {
 
 // Claims the ball data can never back up: what came before or after it, and the match around it.
 const NOT_IN_THE_DATA = new RegExp(
-  "\\b(free hit|first|last|second|third|previous|next|again|another|fifty|half-century|century|hundred|" +
+  "\\b(free hit|off the mark|spell|first|last|second|third|previous|next|again|another|fifty|half-century|century|hundred|" +
     "milestone|record|partnership|career|debut|season|today|innings|target|chase)\\b",
   "i",
 );
@@ -339,7 +339,7 @@ const INVENTED_DETAIL = new RegExp(
     "clip|clips|clipped|hook|hooks|hooked|nudge|nudges|nudged|edge|edges|edged|nick|nicked|" +
     "defend|defends|defended|block|blocks|blocked|" +
     "cover|covers|point|mid-wicket|midwicket|mid-on|mid-off|long-on|long-off|fine leg|square leg|third man|" +
-    "slip|slips|gully|keeper|fielder|fielders|down the ground|umpire|umpires|" +
+    "slip|slips|gully|keeper|fielder|fielders|down the ground|down the track|young|own bowling|umpire|umpires|" +
     "caught|catch|lbw|leg before|stumped|run out|clean bowled|bowled him)\\b",
   "i",
 );
@@ -371,6 +371,20 @@ const PLACEHOLDER = /\b(BOWLER|BATTER)\b/;
 // Our own instruction, written out in the line.
 const READ_ALOUD = /\b(bowler|batter)'s name\b|\bthe result itself\b/i;
 
+/** A line without the name of the "start" field, which the small live model writes before the words
+ * in it: "Start Aarav Mehta takes a single." */
+function withoutLabel(line: string) {
+  const rest = line.replace(/^start\b[\s:,-]*(?:"([^"]*)")?/i, "$1");
+  return rest === line ? line : rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+/** Whether a line has the two players the wrong way round: runs come off the bowler, and only the
+ * bowler concedes them. */
+function swapsPlayers(line: string, batter: string) {
+  const name = `(?:${batter}|${batter.split(" ").at(-1)})`;
+  return new RegExp(`\\boff ${name}\\b|\\b${name} (concedes|gives up)\\b`).test(line);
+}
+
 /** Whether a line says the ball's runs more than once, as in "2 runs, 2 runs" or "a single for 1". */
 function repeatsRuns(line: string, numbers: number[]) {
   return numbers.length + (line.match(/\bsingles?\b/gi) ?? []).length > 1;
@@ -384,10 +398,10 @@ function repeatsRuns(line: string, numbers: number[]) {
  */
 export function checkedLine(text: string, ball: BallFacts): string | null {
   const { runs } = ball;
-  const line = text.trim().replace(/^["']|["']$/g, "").trim();
+  const line = withoutLabel(text.trim().replace(/^["']|["']$/g, "").trim());
   if (!line || line.length > MAX_LENGTH || /\n/.test(line)) return null;
   if (NOT_IN_THE_DATA.test(line) || INVENTED_DETAIL.test(line)) return null;
-  if (!rightExtrasAndWicket(line, ball)) return null;
+  if (!rightExtrasAndWicket(line, ball) || swapsPlayers(line, ball.batter)) return null;
   const others = PLAYERS.filter((name) => name !== ball.batter && name !== ball.bowler);
   const own = new Set([ball.batter, ball.bowler].flatMap((name) => name.split(" ")));
   const named = others.flatMap((name) => name.split(" ")).filter((part) => !own.has(part));
