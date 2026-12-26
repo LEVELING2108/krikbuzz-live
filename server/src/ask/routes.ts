@@ -5,8 +5,8 @@ import { requireAuth } from "../auth/middleware.js";
 import type { User } from "../auth/users.js";
 import { listCurrentMatchBalls } from "../matches/balls.js";
 import { findMatch } from "../matches/matches.js";
-import { matchFacts, type MatchFacts } from "./facts.js";
-import { simpleAnswer } from "./simple-answers.js";
+import { matchFacts } from "./facts.js";
+import { noTargetYet, simpleAnswer } from "./simple-answers.js";
 
 const MAX_QUESTION = 200;
 const MAX_ANSWER = 400;
@@ -34,13 +34,6 @@ function checkedAnswer(text: string, facts: object): string | null {
   if (!answer || UNKNOWN.test(answer) || answer.length > MAX_ANSWER) return null;
   const known = new Set(numbersIn(JSON.stringify(facts)));
   return numbersIn(answer).every((number) => known.has(number)) ? answer : null;
-}
-
-/** The answer when the AI has none. The facts leave out a target until there is one, so the AI can't
- * say why it is missing, but the code can. */
-function answerInstead(facts: MatchFacts, question: string): string {
-  const noTargetYet = !facts.chase && /\btarget\b/i.test(question);
-  return (noTargetYet && simpleAnswer(facts, question)) || CANNOT_ANSWER;
 }
 
 export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs, limits }: AppDeps): Router {
@@ -76,6 +69,11 @@ export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs, limits }: AppDeps
 
     // The AI sees only these facts, worked out in code, so it has nothing else to quote.
     const facts = matchFacts(match, balls);
+    const noTarget = noTargetYet(facts, question);
+    if (noTarget) {
+      res.json({ answer: noTarget });
+      return;
+    }
     const withoutAi = () => res.json({ answer: simpleAnswer(facts, question) ?? SIMPLE_ONLY });
     if (!ai) {
       withoutAi();
@@ -93,7 +91,7 @@ export function askRoutes({ pool, jwtSecret, ai, askTimeoutMs, limits }: AppDeps
       return;
     }
     const answer = "refused" in reply ? null : checkedAnswer(reply.text, facts);
-    res.json({ answer: answer ?? answerInstead(facts, question) });
+    res.json({ answer: answer ?? CANNOT_ANSWER });
   });
 
   return router;
