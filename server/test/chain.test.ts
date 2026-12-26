@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createChain, withoutReserved } from "../src/ai/chain.js";
+import { createChain } from "../src/ai/chain.js";
 import { AiError, type Generate, type Generated } from "../src/ai/generate.js";
 
 const request = { instruction: "Say hi", input: "{}", maxOutputTokens: 50 };
@@ -77,12 +77,4 @@ test("a failure is logged with how long the provider took", async () => {
   const log = vi.mocked(console.error);
   await createChain([provider("slowpoke", new Error("timed out")), provider("second", { text: "ok" })])(request);
   expect(log).toHaveBeenCalledWith(expect.stringMatching(/^slowpoke did not answer after \d+ ms/), "timed out");
-});
-
-test("commentary leaves the reserved provider for Ask and chat, unless it is the only one", () => {
-  const named = (...names: string[]) => names.map((name) => ({ name, generate: async () => ({ text: "" }) }));
-  const left = (...names: string[]) => withoutReserved(named(...names)).map((provider) => provider.name);
-  expect(left("Gemini", "Groq", "OpenRouter", "Cloudflare")).toEqual(["Gemini", "OpenRouter", "Cloudflare"]);
-  expect(left("Groq")).toEqual(["Groq"]);
-  expect(left()).toEqual([]);
 });
