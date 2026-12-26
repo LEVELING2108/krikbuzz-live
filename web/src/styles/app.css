@@ -196,7 +196,7 @@ a { color: var(--pitch); font-weight: 600; }
 @keyframes ring { to { box-shadow: 0 0 0 7px rgb(74 222 128 / 0); } }
 .board-main { align-items: flex-end; }
 .board-team { font-size: 13px; line-height: 18px; color: var(--line-strong); }
-.board-score { font-weight: 700; font-size: 40px; line-height: 44px; }
+.board-score { font-weight: 700; font-size: 40px; line-height: 44px; transform-origin: left center; }
 .board-side { text-align: right; }
 .board-overs { font-weight: 600; font-size: 15px; }
 .board-rate { font-size: 13px; color: var(--line-strong); }
@@ -291,8 +291,15 @@ a { color: var(--pitch); font-weight: 600; }
 }
 .feed-fresh { animation: slide-in var(--t-med) var(--ease-out); }
 @keyframes slide-in { from { opacity: 0; transform: translateY(-8px); } }
+/* A four, six or wicket lights up as it arrives, then fades to a normal row. Colour only, so the
+   feed never changes height. */
+.feed-moment { animation: slide-in var(--t-med) var(--ease-out), moment .9s ease-out; }
+.feed-moment-four { --moment: #DBEAFE; --moment-edge: var(--four); }
+.feed-moment-six { --moment: #BBF7D0; --moment-edge: var(--pitch); }
+.feed-moment-wicket { --moment: #FECACA; --moment-edge: var(--wicket); }
+@keyframes moment { from, 40% { background: var(--moment); box-shadow: inset 4px 0 0 var(--moment-edge); } }
 @media (prefers-reduced-motion: reduce) {
-  .feed-fresh { animation: none; }
+  .feed-fresh, .feed-moment { animation: none; }
 }
 
 /* Predict */

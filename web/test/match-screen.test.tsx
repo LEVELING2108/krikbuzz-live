@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { AuthProvider } from "../src/auth";
 import { MatchScreen } from "../src/screens/MatchScreen";
 import { ball, balls } from "./balls";
@@ -406,4 +406,54 @@ test("a long section folds the scoreboard once scrolled, and unfolds it back at 
   expect(screen.getByRole("region", { name: "Scoreboard" })).not.toHaveTextContent("This over");
   scrollSection(300, 0);
   expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("This over");
+});
+
+/** Records what is animated. jsdom has neither animations nor media queries. */
+function watchMotion(reduced = false) {
+  const animated: Element[] = [];
+  Element.prototype.animate = function (this: Element) {
+    animated.push(this);
+    return {} as Animation;
+  };
+  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "animate"));
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("reduced-motion") && reduced, addEventListener: () => {}, removeEventListener: () => {},
+  }));
+  return animated;
+}
+
+test("the score bumps when it changes, and not on load, on a dot ball or when the scoreboard unfolds", async () => {
+  const animated = watchMotion();
+  await watching();
+  expect(animated).toEqual([]);
+
+  act(() => FakeSocket.last.receive(next(4)));
+  expect(animated.map((element) => element.textContent)).toEqual(["18/1"]);
+
+  act(() => FakeSocket.last.receive(next(0)));
+  scrollSection(300, 50);
+  scrollSection(300, 0);
+  expect(animated).toHaveLength(1);
+});
+
+test("the score does not bump for a fan who asks for less motion", async () => {
+  const animated = watchMotion(true);
+  await watching();
+  act(() => FakeSocket.last.receive(next(4)));
+  expect(screen.getByRole("region", { name: "Scoreboard" })).toHaveTextContent("18/1");
+  expect(animated).toEqual([]);
+});
+
+test("a four, a six and a wicket are highlighted as they arrive, and other balls are not", async () => {
+  await watching();
+  const top = () => within(screen.getByRole("list", { name: "Ball by ball, newest first" })).getAllByRole("listitem")[0]!;
+  // The four, six and wicket loaded with the page stay still.
+  expect(document.querySelectorAll(".feed-moment")).toHaveLength(0);
+
+  for (const [delivery, kind] of [[next(4), "four"], [next(6), "six"], [{ ...next(0), wicket: true }, "wicket"]] as const) {
+    act(() => FakeSocket.last.receive(delivery));
+    expect(top()).toHaveClass("feed-moment", `feed-moment-${kind}`);
+  }
+  act(() => FakeSocket.last.receive(next(1)));
+  expect(top()).not.toHaveClass("feed-moment");
 });
