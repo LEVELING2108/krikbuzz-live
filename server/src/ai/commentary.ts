@@ -101,51 +101,119 @@ export function templateLine(ball: BallFacts): string {
   return lines[ball.seq % lines.length]!;
 }
 
-// What makes a line good, for one ball or a batch. The examples use placeholders, not names: a small
-// model copies names from examples. A line that keeps a placeholder is rejected.
+/** Words an AI line can begin with, and example lines, for a ball's result. */
+function styleOf(ball: BallFacts): { starts: string[]; examples: string[] } {
+  const { batter, bowler, runs, extraType, wicket } = ball;
+  if (wicket) {
+    return {
+      starts: ["Gone!", bowler, "Out!", batter],
+      examples: [`${bowler} strikes, and ${batter} has to walk.`, `${batter} is out, and ${bowler} is thrilled.`, `The big wicket! ${bowler} gets ${batter}.`],
+    };
+  }
+  switch (extraType) {
+    case "wide":
+      return {
+        starts: [bowler, "Wide!"],
+        examples: [`${bowler} loses control, and it's a wide.`, `Wayward from ${bowler}, a wide to ${batter}.`],
+      };
+    case "no-ball":
+      return {
+        starts: [bowler, "No-ball!", batter],
+        examples: [`${bowler} oversteps, a no-ball to ${batter}.`, `A gift from ${bowler}, a no-ball to ${batter}.`],
+      };
+    case "bye":
+    case "leg-bye":
+      return {
+        starts: [bowler, batter],
+        examples: [`Off ${bowler}, and it's ${resultOf(ball)}.`, `It's ${resultOf(ball)}, with ${batter} facing ${bowler}.`],
+      };
+  }
+  switch (runs) {
+    case 0:
+      return {
+        starts: ["Nothing doing!", batter, "Dot ball!", bowler],
+        examples: [`${bowler} wins the battle, and ${batter} gets nothing.`, `${batter} has no answer to ${bowler}.`, `Tight from ${bowler}, and ${batter} is kept waiting.`],
+      };
+    case 1:
+      return {
+        starts: [batter, bowler, "Easily done!"],
+        examples: [`${batter} sneaks a single off ${bowler}.`, `${bowler} lets ${batter} get away with a single.`, `Just a single for ${batter} off ${bowler}.`],
+      };
+    case 4:
+      return {
+        starts: ["What a hit!", batter, "Boundary!", bowler],
+        examples: [`${batter} takes on ${bowler} and wins, FOUR!`, `${bowler} is punished by ${batter}, that's FOUR.`, `Glorious from ${batter}, FOUR off ${bowler}!`],
+      };
+    case 6:
+      return {
+        starts: ["Massive!", batter, "Huge!", bowler],
+        examples: [`${batter} launches ${bowler} for SIX!`, `${bowler} can only watch as ${batter} clears the rope, SIX!`, `Enormous from ${batter}, SIX off ${bowler}!`],
+      };
+    default:
+      return {
+        starts: [batter, bowler],
+        examples: [`${batter} hustles, and ${bowler} concedes ${runs}.`, `${bowler} gives up ${runs}, and ${batter} will take that.`],
+      };
+  }
+}
+
+/** The words a ball's line should begin with, so that neighbouring balls don't all open alike. */
+function startOf(ball: BallFacts): string {
+  const { starts } = styleOf(ball);
+  return starts[ball.seq % starts.length]!;
+}
+
+// "start" holds the very words to begin with, not a description of them: told to begin "with the
+// bowler's name", the small model wrote "With the bowler's name, ...".
 const STYLE = `Sound like a commentator on live TV: short, vivid and natural, at most 20 words. Match the
 energy to the result: excited for a FOUR or a SIX, dramatic for a wicket, brief and dry for no run.
-Begin the way "start" says. Never write "bowls to", "delivers to" or "resulting in". Say the result once
-only, never twice in different words.
+The sentence must begin with the exact words in "start". Never write "bowls to", "delivers to" or
+"resulting in". Say the result once only, never twice in different words.`;
 
-Examples of the style, with BOWLER and BATTER in place of the names. Write your own words, do not copy
-them, and always use the real names:
-- no run: Nothing doing! BOWLER keeps BATTER quiet.
-- a single: BATTER sneaks a single off BOWLER.
-- 2 runs: BATTER hustles, and BOWLER concedes 2.
-- a FOUR: FOUR! BATTER takes on BOWLER and wins.
-- a SIX: Massive! BATTER launches BOWLER for SIX!
-- OUT: Gone! BOWLER strikes and BATTER has to walk.
-- a wide: BOWLER loses control, and it's a wide.
-
-Use only the facts given: the bowler, the batter and the result. Do not describe the weather or
+const RULES = `Use only the facts given: the bowler, the batter and the result. Do not describe the weather or
 conditions, the pitch, the delivery (its length, line, pace or type), the shot, where the ball went,
 fielders, the keeper, the umpire, or how a batter got out: the facts do not say. Do not mention the
 score, totals, overs, records, milestones, partnerships, free hits, other players, or what came
 before or after the ball. Write any number as digits.`;
 
-const INSTRUCTION = `You are a lively cricket commentator. Write one sentence about the single ball
+/** The instruction for one ball. Its examples fit the ball, and open differently from the line asked
+ * for, because a small model copies an example whole when it can. */
+function instructionFor(ball: BallFacts): string {
+  const examples = styleOf(ball).examples.filter((example) => !example.startsWith(startOf(ball)));
+  return `You are a lively cricket commentator. Write one sentence about the single ball
 described in the JSON input.
 
 ${STYLE}
 
-Reply with the sentence only, as plain text.`;
+Lines in the right style for this result. Write your own, do not copy them:
+${examples.map((example) => `- ${example}`).join("\n")}
 
+${RULES}
+
+Reply with the sentence only, as plain text.`;
+}
+
+// A batch has balls of every result, so its examples use placeholders in place of the names. A line
+// that keeps a placeholder is rejected.
 const BATCH_INSTRUCTION = `You are a lively cricket commentator. The input is a JSON list of balls.
 Write one sentence for each ball, from that ball's facts only. Vary the wording: no two lines in the
 list should read alike.
 
 ${STYLE}
 
-Reply with a JSON list of strings, one per ball, in the same order, and nothing else.`;
+Examples of the style, with BOWLER and BATTER in place of the names. Write your own words, do not copy
+them, and always use the real names:
+- no run: Nothing doing! BOWLER keeps BATTER quiet.
+- a single: BATTER sneaks a single off BOWLER.
+- 2 runs: BATTER hustles, and BOWLER concedes 2.
+- a FOUR: What a hit! BATTER takes on BOWLER and wins, FOUR!
+- a SIX: Massive! BATTER launches BOWLER for SIX!
+- OUT: Gone! BOWLER strikes and BATTER has to walk.
+- a wide: BOWLER loses control, and it's a wide.
 
-// Each ball is written without seeing the others, so the code varies how lines begin.
-const STARTS = [
-  "with the batter's name",
-  "with a short exclamation about the result",
-  "with the bowler's name",
-  "with the result itself",
-];
+${RULES}
+
+Reply with a JSON list of strings, one per ball, in the same order, and nothing else.`;
 
 const MAX_LENGTH = 200;
 
@@ -173,7 +241,7 @@ export function createCommentator(
     const facts = factsOf(ball);
     try {
       const reply = await withTimeout(
-        ai({ instruction: INSTRUCTION, input: JSON.stringify(facts), maxOutputTokens: 100 }),
+        ai({ instruction: instructionFor(ball), input: JSON.stringify(facts), maxOutputTokens: 100 }),
         timeoutMs,
       );
       if ("refused" in reply) return fallback;
@@ -198,7 +266,7 @@ function factsOf(ball: BallFacts) {
     bowler: ball.bowler,
     batter: ball.batter,
     result: resultOf(ball),
-    start: STARTS[ball.seq % STARTS.length],
+    start: startOf(ball),
   };
 }
 
@@ -267,7 +335,7 @@ const INVENTED_DETAIL = new RegExp(
   "\\b(overcast|cloud|cloudy|clouds|rain|sun|sunny|wind|windy|dew|humid|weather|conditions|crowd|stadium|" +
     "pitch|crease|pads|full|fuller|full-length|full toss|short|length|yorker|bouncer|bumper|line|" +
     "outside off|off stump|leg stump|stumps|pace|slower|spin|spinner|swing|seam|googly|" +
-    "drive|drives|driven|pull|pulls|pulled|cut|cuts|sweep|sweeps|swept|flick|flicks|flicked|glance|glances|" +
+    "glide|glides|glided|drive|drives|driven|pull|pulls|pulled|cut|cuts|sweep|sweeps|swept|flick|flicks|flicked|glance|glances|" +
     "clip|clips|clipped|hook|hooks|hooked|nudge|nudges|nudged|edge|edges|edged|nick|nicked|" +
     "defend|defends|defended|block|blocks|blocked|" +
     "cover|covers|point|mid-wicket|midwicket|mid-on|mid-off|long-on|long-off|fine leg|square leg|third man|" +
@@ -300,6 +368,8 @@ function rightExtrasAndWicket(line: string, { extraType, wicket }: BallFacts) {
 const FLAT =
   /\b(bowls|delivers)( (the|a) (ball|delivery))? to\b|\bresult(s|ing|ed) in\b|\bsingle runs?\b|\b(0|zero) runs?\b|[()[\]{}]/i;
 const PLACEHOLDER = /\b(BOWLER|BATTER)\b/;
+// Our own instruction, written out in the line.
+const READ_ALOUD = /\b(bowler|batter)'s name\b|\bthe result itself\b/i;
 
 /** Whether a line says the ball's runs more than once, as in "2 runs, 2 runs" or "a single for 1". */
 function repeatsRuns(line: string, numbers: number[]) {
@@ -329,6 +399,6 @@ export function checkedLine(text: string, ball: BallFacts): string | null {
   if (runs < 6 && /\bmaximum\b/i.test(line)) return null;
   if (runs !== 1 && /\bsingles?\b/i.test(line)) return null;
   const numbers = [...digits, ...words];
-  if (FLAT.test(line) || PLACEHOLDER.test(line) || repeatsRuns(line, numbers)) return null;
+  if (FLAT.test(line) || PLACEHOLDER.test(line) || READ_ALOUD.test(line) || repeatsRuns(line, numbers)) return null;
   return numbers.every((number) => number === runs) ? line : null;
 }
