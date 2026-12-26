@@ -87,6 +87,8 @@ test("only the current match is used: earlier loops of the demo are left out", a
 test.each([
   ["a number that is not in the facts", { text: "Rohan has scored 47 runs." }],
   ["UNKNOWN, when the facts do not say", { text: "UNKNOWN" }],
+  ["UNKNOWN inside a sentence", { text: "The winner is UNKNOWN because the facts do not say." }],
+  ["Unknown in small letters", { text: "Unknown." }],
   ["a refusal", { refused: true as const }],
   ["an empty reply", { text: "  " }],
 ])("%s gets the fixed reply instead", async (_label, reply) => {
@@ -95,6 +97,16 @@ test.each([
   expect(res.status).toBe(200);
   expect(res.body).toEqual({ answer: CANNOT_ANSWER });
 });
+
+test.each(["UNKNOWN", "The target is UNKNOWN because the facts only cover the first innings."])(
+  "in the first innings, a fan who asks for the target hears there is none yet, not %j",
+  async (text) => {
+    await bowlSomeBalls();
+    const res = await ask(fakeAi({ text }), { question: "What is the target?" }, { token: await newFan() });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ answer: "India are batting first, so there is no target yet." });
+  },
+);
 
 test("before the first ball there is nothing to ask the AI about", async () => {
   const ai = fakeAi({ text: "unused" });
