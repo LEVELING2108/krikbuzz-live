@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createChain, withoutReserved, type Provider } from "./ai/chain.js";
+import { createChain, type Provider } from "./ai/chain.js";
 import { createBatchCommentator, createCommentator } from "./ai/commentary.js";
 import { createGemini } from "./ai/gemini.js";
 import { createOpenAiCompatible } from "./ai/openai-compatible.js";
+import { providersFor } from "./ai/shares.js";
 import { aiModerator, createModerator } from "./chat/moderation.js";
 import { createPool } from "./db/pool.js";
 import webpush from "web-push";
@@ -82,15 +83,10 @@ function providersWith(timeoutMs: number): Provider[] {
 // Generous, because thinking models can take a few seconds. Commentary never delays the feed.
 const providers = providersWith(6000);
 
-const ai = providers.length > 0 ? createChain(providers) : null;
-// Commentary asks for a line on every watched ball, far more calls than chat and questions. It
-// starts with the provider that has the largest free daily allowance, so it does not use up the
-// smaller allowances that moderation and Ask the match depend on.
-const forCommentary = withoutReserved(providers);
-const commentaryProviders = [
-  ...forCommentary.filter((p) => p.name === "Cloudflare"),
-  ...forCommentary.filter((p) => p.name !== "Cloudflare"),
-];
+// Each job gets its own share of the free limits: see ai/shares.ts.
+const fanProviders = providersFor("fan", providers);
+const ai = providers.length > 0 ? createChain(fanProviders) : null;
+const commentaryProviders = providersFor("live", providers);
 const commentaryAi = providers.length > 0 ? createChain(commentaryProviders) : null;
 const moderator = createModerator(ai ? aiModerator(ai) : null);
 // Only balls someone is watching reach the live commentator. At one ball every 2.9 seconds, about
@@ -99,19 +95,16 @@ const moderator = createModerator(ai ? aiModerator(ai) : null);
 const commentate = createCommentator(commentaryAi, { perMinute: 30, timeoutMs: 25_000 });
 // Balls nobody watched get their AI lines in one call per innings, about 500 calls a day instead of
 // one per ball. A batch of about 60 lines takes longer to write, so each provider gets 30 seconds.
-// Gemini and Cloudflare go first: their free allowances suit a few large calls.
-const batchProviders = withoutReserved(providersWith(30_000));
-const batchOrder = ["Gemini", "Cloudflare", "Groq", "OpenRouter"];
-batchProviders.sort((a, b) => batchOrder.indexOf(a.name) - batchOrder.indexOf(b.name));
+const batchProviders = providersFor("background", providersWith(30_000));
 const commentateBatch = createBatchCommentator(batchProviders.length > 0 ? createChain(batchProviders) : null, {
   timeoutMs: 150_000,
 });
-// One summary per finished innings, about one every 3 minutes, from the same providers as Ask.
-const summarize = createSummarizer(ai);
+// One summary per finished innings, about one every 3 minutes.
+const summarize = createSummarizer(providers.length > 0 ? createChain(providersFor("background", providers)) : null);
 if (ai) {
-  console.log(`AI providers, in order: ${providers.map((p) => p.name).join(", ")}`);
-  console.log(`AI providers for commentary, in order: ${commentaryProviders.map((p) => p.name).join(", ")}`);
-  console.log(`AI providers for batch commentary, in order: ${batchProviders.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for Ask and chat, in order: ${fanProviders.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for live commentary, in order: ${commentaryProviders.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for batches and summaries, in order: ${batchProviders.map((p) => p.name).join(", ")}`);
 }
 else console.warn("No AI key is set: AI features use their fallbacks");
 

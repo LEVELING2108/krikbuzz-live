@@ -154,6 +154,7 @@ in step.
 | Commentary after the broadcast, with a built line as fallback | The feed never waits for the AI | A fan sometimes sees "Commentary coming…" or a plain line first |
 | AI per ball only while someone watches, one batch per innings otherwise | Every ball gets an AI line within free quotas (about 500 calls a day instead of 30,000) | Unwatched balls get their AI line only when the innings ends; a restart loses the waiting batch |
 | Several free AI providers in a chain | One provider's quota or outage doesn't stop the features | Lines vary in style between providers |
+| Each AI job has its own share of the providers (`server/src/ai/shares.ts`) | The match never stops, so batches and summaries make about 1,000 calls a day; sharing everything, they emptied all four free limits and Ask had no AI left | When Gemini's and OpenRouter's limits are used up, unwatched balls and summaries show built text |
 | Facts for Ask computed in code | The AI can't invent a number; the check rejects any that isn't in the facts | Questions the facts don't cover are refused |
 | A ball every 2.9 s | The brief asks for at least one every 3 s, and a timer fires late, never early | Slightly faster than the limit |
 | Web client served by the API server | One live link, no CORS, one deploy | Web and server deploy together |
