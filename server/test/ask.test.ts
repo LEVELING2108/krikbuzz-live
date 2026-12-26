@@ -1,6 +1,6 @@
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { CANNOT_ANSWER } from "../src/ask/routes.js";
+import { CANNOT_ANSWER, SIMPLE_ONLY } from "../src/ask/routes.js";
 import { createApp } from "../src/app.js";
 import type { Generate, Generated } from "../src/ai/generate.js";
 import { createToken } from "../src/auth/tokens.js";
@@ -104,15 +104,25 @@ test("before the first ball there is nothing to ask the AI about", async () => {
   expect(ai).not.toHaveBeenCalled();
 });
 
-test("when no AI answers, or none is set up, the fan is told to try later", async () => {
+test("when no AI answers, or none is set up, a simple question is still answered from the facts", async () => {
   await bowlSomeBalls();
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  expect((await ask(fakeAi(new Error("all down")), { question: "Score?" })).status).toBe(503);
-  expect((await ask(null, { question: "Score?" })).status).toBe(503);
+  for (const ai of [fakeAi(new Error("all down")), null]) {
+    const res = await ask(ai, { question: "Who is the top scorer?" });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ answer: "Rohan is the top scorer of this match with 10 runs." });
+  }
   log.mockRestore();
 });
 
-test("if the AI takes longer than the time limit, the fan is told to try later", async () => {
+test("when no AI answers, a question the code can't answer gets told what it can", async () => {
+  await bowlSomeBalls();
+  const res = await ask(null, { question: "Will it rain?" }, { token: await newFan() });
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ answer: SIMPLE_ONLY });
+});
+
+test("if the AI takes longer than the time limit, the answer comes from the facts", async () => {
   await bowlSomeBalls();
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const app = createApp({
@@ -121,8 +131,8 @@ test("if the AI takes longer than the time limit, the fan is told to try later",
   });
   const res = await request(app).post("/api/matches/demo/ask")
     .set("Authorization", `Bearer ${asha}`).send({ question: "Score?" });
-  expect(res.status).toBe(503);
-  expect(res.body).toEqual({ error: "Ask the match is unavailable right now" });
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ answer: "India are 10 for 1 in 0.3 overs." });
   log.mockRestore();
 });
 

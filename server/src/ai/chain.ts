@@ -5,6 +5,16 @@ export interface Provider {
   generate: Generate;
 }
 
+// Commentary makes far more calls than everything else and could use up every free quota. This one is
+// kept for what a fan is waiting for: Ask, chat moderation and the innings summaries.
+const RESERVED = "Groq";
+
+/** The providers commentary may use: all but the reserved one, or that one when there is no other. */
+export function withoutReserved(providers: Provider[]): Provider[] {
+  const others = providers.filter((provider) => provider.name !== RESERVED);
+  return others.length > 0 ? others : providers;
+}
+
 const QUOTA_PAUSE_MS = 10 * 60_000;
 
 /**
