@@ -2,6 +2,18 @@
 
 [![CI](https://github.com/LEVELING2108/krikbuzz-live/actions/workflows/ci.yml/badge.svg)](https://github.com/LEVELING2108/krikbuzz-live/actions/workflows/ci.yml)
 
+![Node.js 24](https://img.shields.io/badge/Node.js_24-5FA04E?logo=nodedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![Express 5](https://img.shields.io/badge/Express_5-000000?logo=express&logoColor=white)
+![WebSocket](https://img.shields.io/badge/WebSocket-4B5563)
+![React 19](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Redis (Valkey)](https://img.shields.io/badge/Redis_%28Valkey%29-FF4438?logo=redis&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-6E9F18?logo=vitest&logoColor=white)
+![Render](https://img.shields.io/badge/Render-000000?logo=render&logoColor=white)
+
 Live cricket match centre: ball-by-ball updates, over predictions, a leaderboard, fan chat and "Ask the match".
 
 Live: https://krikbuzz-live-94js.onrender.com (health check at [`/api/health`](https://krikbuzz-live-94js.onrender.com/api/health))
