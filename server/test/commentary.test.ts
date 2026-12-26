@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createBatchCommentator, createCommentator, templateLine } from "../src/ai/commentary.js";
+import { checkedLine, createBatchCommentator, createCommentator, templateLine } from "../src/ai/commentary.js";
 import type { Generate } from "../src/ai/generate.js";
 import type { Ball } from "../src/matches/balls.js";
 
@@ -9,6 +9,7 @@ const ball = (runs: number, extraType: Ball["extraType"] = "none", wicket = fals
   runs,
   extraType,
   wicket,
+  seq: 0,
 });
 
 test.each([
@@ -29,6 +30,40 @@ test.each([
   expect(templateLine(delivery)).toBe(line);
 });
 
+// Every result a ball can have in the simulator, and a few more.
+const EVERY_RESULT = [
+  ball(0), ball(1), ball(2), ball(3), ball(4), ball(6), ball(0, "none", true),
+  ball(1, "wide"), ball(5, "wide"), ball(1, "no-ball"), ball(5, "no-ball"), ball(7, "no-ball"),
+  ball(1, "bye"), ball(2, "bye"), ball(1, "leg-bye"), ball(4, "leg-bye"),
+];
+
+test.each(EVERY_RESULT)("%o reads differently from one ball to the next, and the same each time it is asked", (delivery) => {
+  for (let seq = 1; seq <= 20; seq++) {
+    const line = templateLine({ ...delivery, seq });
+    expect(line).not.toBe(templateLine({ ...delivery, seq: seq + 1 }));
+    expect(line).toBe(templateLine({ ...delivery, seq }));
+  }
+});
+
+test("the commonest results, a dot ball and a single, have at least five wordings each", () => {
+  for (const runs of [0, 1]) {
+    const lines = Array.from({ length: 30 }, (_, seq) => templateLine({ ...ball(runs), seq }));
+    expect(new Set(lines).size).toBeGreaterThanOrEqual(5);
+  }
+});
+
+// The built lines are held to the AI's own rules. A no-ball that was hit is the exception: it says
+// what came off the bat, one less than the ball's runs, which the AI may not work out for itself.
+test.each(EVERY_RESULT.filter((b) => !(b.extraType === "no-ball" && b.runs > 1)))(
+  "every built line for %o passes the checks an AI line must pass",
+  (delivery) => {
+    for (let seq = 0; seq < 20; seq++) {
+      const line = templateLine({ ...delivery, seq });
+      expect(checkedLine(line, delivery)).toBe(line);
+    }
+  },
+);
+
 /** A stand-in for Gemini that records what it was asked. */
 function fakeAi(reply: string | Error | "refused" | "hang") {
   const calls: { instruction: string; input: string }[] = [];
@@ -42,7 +77,7 @@ function fakeAi(reply: string | Error | "refused" | "hang") {
   return { generate, calls };
 }
 
-const four = { ...ball(4), matchId: "demo", seq: 7, innings: 1, over: 3, ball: 2 };
+const four = { ...ball(4), matchId: "demo", innings: 1, over: 3, ball: 2 };
 
 test("the AI line is used when it is a single line built from the facts", async () => {
   const ai = fakeAi('  "Thornton to Mehta, and that races away for 4!"\n');
@@ -50,17 +85,49 @@ test("the AI line is used when it is a single line built from the facts", async 
   expect(await commentate(four)).toBe("Thornton to Mehta, and that races away for 4!");
 });
 
+// Each fact goes to the AI once: given the runs and the result, it wrote "2 runs, 2 runs".
 test.each([
-  [ball(4), { runs: 4, result: "a FOUR" }],
-  [ball(0), { runs: 0, result: "no run (a dot ball)" }],
-  [ball(0, "none", true), { runs: 0, result: "OUT, the batter is dismissed", wicket: true }],
-  [ball(2, "wide"), { runs: 2, result: "a wide, 2 runs in all", extra: "wide" }],
-  [ball(2, "leg-bye"), { runs: 2, result: "2 leg-byes", extra: "leg-bye" }],
-])("the AI is given only what happened on %o", async (delivery, facts) => {
+  [ball(4), { result: "a FOUR" }],
+  [ball(0), { result: "no run" }],
+  [ball(2), { result: "2 runs" }],
+  [ball(0, "none", true), { result: "OUT, the batter is dismissed" }],
+  [ball(2, "wide"), { result: "a wide, 2 runs in all" }],
+  [ball(2, "leg-bye"), { result: "2 leg-byes" }],
+])("the AI is given only what happened on %o, once, and how to start", async (delivery, facts) => {
   const ai = fakeAi("Mehta scores.");
   await createCommentator(ai.generate)(delivery);
-  expect(JSON.parse(ai.calls[0]!.input)).toEqual({ bowler: "Max Thornton", batter: "Aarav Mehta", ...facts });
+  expect(JSON.parse(ai.calls[0]!.input)).toEqual({
+    bowler: "Max Thornton", batter: "Aarav Mehta", ...facts, start: expect.any(String),
+  });
   expect(ai.calls[0]!.instruction).toMatch(/only/i);
+});
+
+test("the AI is asked to start each ball differently from the one before", async () => {
+  const ai = fakeAi("Mehta scores.");
+  const commentate = createCommentator(ai.generate);
+  for (let seq = 1; seq <= 4; seq++) await commentate({ ...four, seq });
+  const starts = ai.calls.map((call) => JSON.parse(call.input).start);
+  for (let i = 1; i < starts.length; i++) expect(starts[i]).not.toBe(starts[i - 1]);
+  expect(new Set(starts).size).toBeGreaterThanOrEqual(3);
+});
+
+test("every example the AI is shown would pass the checks itself", async () => {
+  const single = fakeAi("unused");
+  const batch = fakeAi("[]");
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await createCommentator(single.generate)(four);
+  await createBatchCommentator(batch.generate)(unwatched);
+  log.mockRestore();
+  const byResult = new Map([["no run", ball(0)], ["a single", ball(1)], ["2 runs", ball(2)], ["a FOUR", ball(4)],
+    ["a SIX", ball(6)], ["OUT", ball(0, "none", true)], ["a wide", ball(1, "wide")]]);
+  for (const { instruction } of [single.calls[0]!, batch.calls[0]!]) {
+    const examples = [...instruction.matchAll(/^- (.+?): (.+)$/gm)];
+    expect(examples.map((example) => example[1])).toEqual([...byResult.keys()]);
+    for (const [, result, text] of examples) {
+      const line = text!.replace("BOWLER", "Thornton").replace("BATTER", "Mehta");
+      expect(checkedLine(line, byResult.get(result!)!)).toBe(line);
+    }
+  }
 });
 
 test.each([
@@ -113,6 +180,9 @@ test.each([
   ["a batter leaving on a ball that wasn't out", ball(0), "Mehta departs, Thornton celebrates."],
   ["a wicket on a ball that wasn't one, in other words", ball(1), "A wicket for Thornton? No, Mehta takes 1."],
   ["the umpire, whom the ball data never mentions", ball(4), "The umpire signals 4 as Mehta finds the rope."],
+  ["a boundary on a ball that wasn't one", ball(3), "Mehta takes 3 off Thornton, a boundary to the field."],
+  ["a maximum on a four", ball(4), "What a maximum, Mehta takes on Thornton!"],
+  ["a single on a dot ball", ball(0), "Mehta takes a single off Thornton."],
 ])("the template is used when the AI line claims %s", async (_label, delivery, reply) => {
   const log = vi.spyOn(console, "warn").mockImplementation(() => {});
   expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(templateLine(delivery));
@@ -127,6 +197,34 @@ test.each([
   ["a wicket on a wicket", ball(0, "none", true), "Thornton strikes, Mehta is out!"],
   ["a six out of the ground", ball(6), "Mehta sends Thornton out of the ground for 6!"],
 ])("an AI line is kept when it claims %s", async (_label, delivery, reply) => {
+  expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(reply);
+});
+
+// Correct but clumsy or flat, and about three in four live lines read like this before.
+test.each([
+  ["the flat 'bowls to' opening", ball(0), "Max Thornton bowls to Aarav Mehta for no run."],
+  ["the same opening in other words", ball(1), "Thornton delivers the ball to Mehta, who takes a single."],
+  ["'resulting in'", ball(6), "Thornton is taken on by Mehta, resulting in a SIX."],
+  ["the runs twice", ball(2), "Mehta takes 2 runs off Thornton, 2 runs."],
+  ["the runs twice, in digits and words", ball(6), "Six! Mehta hits Thornton for 6."],
+  ["a single and its run", ball(1), "Mehta takes a single off Thornton for 1 run."],
+  ["a single run", ball(1), "Mehta gets 1 single run off Thornton."],
+  ["zero runs", ball(0, "none", true), "Mehta is dismissed by Thornton, zero runs scored."],
+  ["the facts' own brackets", ball(0), "Thornton keeps Mehta quiet (a dot ball)."],
+  ["an example's placeholder", ball(4), "FOUR! BATTER takes on Thornton."],
+])("the template is used when the AI line has %s", async (_label, delivery, reply) => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(templateLine(delivery));
+  log.mockRestore();
+});
+
+test.each([
+  [ball(0), "Dot ball! Thornton gives Mehta nothing."],
+  [ball(1), "Mehta sneaks a single off Thornton."],
+  [ball(4), "FOUR! Mehta takes on Thornton and wins."],
+  [ball(6), "Massive from Mehta, Thornton goes the distance for SIX!"],
+  [ball(0, "none", true), "Gone! Thornton gets the big wicket of Mehta."],
+])("a lively AI line for %o is kept", async (delivery, reply) => {
   expect(await createCommentator(fakeAi(reply).generate)(delivery)).toBe(reply);
 });
 
@@ -192,9 +290,9 @@ test("one AI call writes the lines for a batch of balls, each from that ball's f
 
   expect(ai.calls).toHaveLength(1);
   expect(JSON.parse(ai.calls[0]!.input)).toEqual([
-    { bowler: "Max Thornton", batter: "Aarav Mehta", runs: 1, result: "a single" },
-    { bowler: "Max Thornton", batter: "Aarav Mehta", runs: 4, result: "a FOUR" },
-    { bowler: "Max Thornton", batter: "Aarav Mehta", runs: 0, result: "OUT, the batter is dismissed", wicket: true },
+    { bowler: "Max Thornton", batter: "Aarav Mehta", result: "a single", start: expect.any(String) },
+    { bowler: "Max Thornton", batter: "Aarav Mehta", result: "a FOUR", start: expect.any(String) },
+    { bowler: "Max Thornton", batter: "Aarav Mehta", result: "OUT, the batter is dismissed", start: expect.any(String) },
   ]);
   expect(lines).toEqual(new Map([
     [11, "Mehta takes 1 off Thornton."],
