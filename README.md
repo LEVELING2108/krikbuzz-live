@@ -157,6 +157,9 @@ deploy on the live link, on my phone as well as a desktop browser.
 - Reading live commentary showed the AI inventing details the ball data doesn't have ("overcast",
   "full-length", "down the ground"). Each line is now checked against its ball, and a line that
   fails is replaced by one built from the ball.
+- The commentary was correct but dull: measured over 4,180 live lines, about 73% opened with
+  "[bowler] bowls to [batter]". The instructions were nearly all prohibitions, so they now show
+  examples and ask for varied openings, and flat or repetitive lines are rejected.
 - The first load test failed. Instead of changing the server, we recorded when each fan connected:
   every late delivery went to a fan that connected after the ball was stored, so the test now
   times balls once all fans are connected and checks the rest for order (see Realtime proof).
@@ -306,6 +309,8 @@ Every ball gets an AI commentary line, and the feed never waits for one:
 - A ball nobody is watching first gets a line built from the ball. When its innings ends, one AI call writes the lines for all such balls of the innings at once, and they replace the built lines. That is about 500 AI calls a day instead of one per ball, about 30,000, which no free quota covers. Batches ask Gemini first, then Cloudflare, Groq and OpenRouter, with 30 seconds each.
 - A watched ball whose AI line failed joins the next batch.
 - Every AI line is checked before it is used. It must name no player but the ball's batter and bowler, use only the ball's own numbers, claim no extra or wicket the ball didn't have, and make no claim the ball data can't support (free hits, milestones, partnerships, what came before or after, and details the data never has: conditions, the delivery, the shot, the field, the umpire or how a batter got out). A line that fails keeps the built line.
+- A line must also read well: one that says the runs twice, or uses flat phrases such as "bowls to", is rejected too. The AI is given each fact once, a few examples of the style, and a different way to begin from one ball to the next.
+- The built lines have several wordings per result, chosen by the ball's `seq`, so neighbouring balls never read the same and every instance builds the same line for a ball.
 - If no provider answers, for example when every free quota is used up, the built line stays. Balls bowled just before a restart keep it too, because their innings' batch is lost.
 
 On free tiers, providers may keep what is sent to them and use it to improve their products. That means chat messages and ball details, so don't put personal information in chat.

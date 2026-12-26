@@ -4,9 +4,7 @@ import { PLAYERS } from "../simulator/engine.js";
 import type { Generate } from "./generate.js";
 import { withTimeout } from "./timeout.js";
 
-type BallFacts = Pick<Ball, "batter" | "bowler" | "runs" | "extraType" | "wicket">;
-
-const runsOffBat: Record<number, string> = { 0: "no run", 1: "a single", 4: "FOUR!", 6: "SIX!" };
+type BallFacts = Pick<Ball, "seq" | "batter" | "bowler" | "runs" | "extraType" | "wicket">;
 
 /** What a ball did, in plain words, for the AI to describe. */
 export function resultOf({ runs, extraType, wicket }: BallFacts): string {
@@ -19,41 +17,135 @@ export function resultOf({ runs, extraType, wicket }: BallFacts): string {
     case "leg-bye":
       return runs === 1 ? `1 ${extraType}` : `${runs} ${extraType}s`;
     default:
-      return { 0: "no run (a dot ball)", 1: "a single", 4: "a FOUR", 6: "a SIX" }[runs] ?? `${runs} runs`;
+      return { 0: "no run", 1: "a single", 4: "a FOUR", 6: "a SIX" }[runs] ?? `${runs} runs`;
   }
 }
 
-/** A commentary line built from the ball alone, used whenever the AI line is not available. */
-export function templateLine({ batter, bowler, runs, extraType, wicket }: BallFacts): string {
-  if (wicket) return `OUT! ${bowler} gets ${batter}.`;
+/** The ways to word a ball's result from its facts alone. Every result has at least two. */
+function wordings({ batter, bowler, runs, extraType, wicket }: BallFacts): string[] {
+  if (wicket) {
+    return [
+      `OUT! ${bowler} gets ${batter}.`,
+      `WICKET! ${bowler} strikes, and ${batter} has to go.`,
+      `${batter} is out! ${bowler} has the wicket.`,
+      `Big moment: ${bowler} dismisses ${batter}!`,
+    ];
+  }
   switch (extraType) {
     case "wide":
-      return runs > 1 ? `Wide from ${bowler}, ${runs} runs added.` : `Wide from ${bowler}.`;
+      return runs > 1
+        ? [`Wide from ${bowler}, ${runs} runs added.`, `A costly wide: ${bowler} gives away ${runs} runs.`]
+        : [`Wide from ${bowler}.`, `${bowler} strays, and it's called wide.`, `That's a wide, and ${bowler} gives away a run.`];
     case "no-ball": {
       const hit = runs - 1; // The no-ball itself is one run.
-      if (hit === 0) return `No-ball from ${bowler}.`;
+      if (hit === 0) return [`No-ball from ${bowler}.`, `${bowler} oversteps: no-ball.`];
       const shot = hit === 4 ? "a FOUR" : hit === 6 ? "a SIX" : `${hit} more`;
-      return `No-ball from ${bowler}, and ${batter} hits ${shot} off it!`;
+      return [
+        `No-ball from ${bowler}, and ${batter} hits ${shot} off it!`,
+        `${bowler} oversteps, and ${batter} makes it worse with ${shot}!`,
+      ];
     }
     case "bye":
     case "leg-bye": {
-      const word = runs === 1 ? extraType : `${extraType}s`;
-      return `${bowler} to ${batter}, ${runs} ${word}.`;
+      const extras = `${runs} ${runs === 1 ? extraType : `${extraType}s`}`;
+      return [`${bowler} to ${batter}, ${extras}.`, `${extras} added, with ${bowler} bowling to ${batter}.`];
     }
+  }
+  switch (runs) {
+    case 0:
+      return [
+        `${bowler} to ${batter}, no run.`,
+        `Nothing doing: ${bowler} keeps ${batter} quiet.`,
+        `Dot ball! ${batter} can't get ${bowler} away.`,
+        `${batter} can't score, and ${bowler} wins the battle.`,
+        `No run there for ${batter} against ${bowler}.`,
+      ];
+    case 1:
+      return [
+        `${bowler} to ${batter}, a single.`,
+        `${batter} takes a single off ${bowler}.`,
+        `Just the one run for ${batter} off ${bowler}.`,
+        `A single, and ${batter} keeps the scoreboard moving against ${bowler}.`,
+        `${bowler} gives up a single to ${batter}.`,
+      ];
+    case 4:
+      return [
+        `${bowler} to ${batter}, FOUR!`,
+        `FOUR! ${batter} finds the boundary off ${bowler}.`,
+        `${batter} hits ${bowler} for FOUR!`,
+        `To the boundary! FOUR for ${batter} off ${bowler}.`,
+      ];
+    case 6:
+      return [
+        `${bowler} to ${batter}, SIX!`,
+        `SIX! ${batter} takes ${bowler} for the maximum.`,
+        `${batter} launches ${bowler} over the rope for SIX!`,
+        `That's huge! ${batter} hits ${bowler} for SIX.`,
+      ];
     default:
-      return `${bowler} to ${batter}, ${runsOffBat[runs] ?? `${runs} runs`}${runs === 4 || runs === 6 ? "" : "."}`;
+      return [
+        `${bowler} to ${batter}, ${runs} runs.`,
+        `${batter} picks up ${runs} runs off ${bowler}.`,
+        `${runs} runs there for ${batter} against ${bowler}.`,
+      ];
   }
 }
 
+/**
+ * A commentary line built from the ball alone, used whenever the AI line is not available. The
+ * wording changes from one ball to the next, but is always the same for the same ball: that is how
+ * the server tells a built line from an AI one.
+ */
+export function templateLine(ball: BallFacts): string {
+  const lines = wordings(ball);
+  return lines[ball.seq % lines.length]!;
+}
 
-const INSTRUCTION = `You are a lively cricket commentator. Write one sentence of commentary, at most
-25 words, about the single ball described in the JSON input. Use only the facts given: the
-bowler, the batter, the runs the ball added and its result, plus the extra or the wicket when there
-is one. Describe only what happened, and do not invent details such as edges, fielders, the keeper
-or how the over went. Do not describe the weather or conditions, the pitch, the delivery (its length,
-line, pace or type), the shot, where the ball went, or how a batter got out: the facts do not say. Write any number as digits. Do not mention the score, totals, overs, records, milestones,
-partnerships, free hits, other players, or what came before or after this ball: the facts do not
-say. Plain text only.`;
+// What makes a line good, for one ball or a batch. The examples use placeholders, not names: a small
+// model copies names from examples. A line that keeps a placeholder is rejected.
+const STYLE = `Sound like a commentator on live TV: short, vivid and natural, at most 20 words. Match the
+energy to the result: excited for a FOUR or a SIX, dramatic for a wicket, brief and dry for no run.
+Begin the way "start" says. Never write "bowls to", "delivers to" or "resulting in". Say the result once
+only, never twice in different words.
+
+Examples of the style, with BOWLER and BATTER in place of the names. Write your own words, do not copy
+them, and always use the real names:
+- no run: Nothing doing! BOWLER keeps BATTER quiet.
+- a single: BATTER sneaks a single off BOWLER.
+- 2 runs: BATTER hustles, and BOWLER concedes 2.
+- a FOUR: FOUR! BATTER takes on BOWLER and wins.
+- a SIX: Massive! BATTER launches BOWLER for SIX!
+- OUT: Gone! BOWLER strikes and BATTER has to walk.
+- a wide: BOWLER loses control, and it's a wide.
+
+Use only the facts given: the bowler, the batter and the result. Do not describe the weather or
+conditions, the pitch, the delivery (its length, line, pace or type), the shot, where the ball went,
+fielders, the keeper, the umpire, or how a batter got out: the facts do not say. Do not mention the
+score, totals, overs, records, milestones, partnerships, free hits, other players, or what came
+before or after the ball. Write any number as digits.`;
+
+const INSTRUCTION = `You are a lively cricket commentator. Write one sentence about the single ball
+described in the JSON input.
+
+${STYLE}
+
+Reply with the sentence only, as plain text.`;
+
+const BATCH_INSTRUCTION = `You are a lively cricket commentator. The input is a JSON list of balls.
+Write one sentence for each ball, from that ball's facts only. Vary the wording: no two lines in the
+list should read alike.
+
+${STYLE}
+
+Reply with a JSON list of strings, one per ball, in the same order, and nothing else.`;
+
+// Each ball is written without seeing the others, so the code varies how lines begin.
+const STARTS = [
+  "with the batter's name",
+  "with a short exclamation about the result",
+  "with the bowler's name",
+  "with the result itself",
+];
 
 const MAX_LENGTH = 200;
 
@@ -99,28 +191,16 @@ export function createCommentator(
 const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const NUMBER_WORDS = new RegExp(`\\b(${NUMBERS.join("|")})\\b`, "g");
 
-/** What the AI is told about a ball: only what happened. A "none" extra or a false wicket would be
- * echoed back as "no extras", so they are left out. */
+/** What the AI is told about a ball: only what happened, each fact once, and how to begin. Given a
+ * fact twice it wrote it twice ("2 runs, 2 runs"); told of "none" extras it wrote "no extras". */
 function factsOf(ball: BallFacts) {
   return {
     bowler: ball.bowler,
     batter: ball.batter,
-    runs: ball.runs,
     result: resultOf(ball),
-    ...(ball.extraType !== "none" && { extra: ball.extraType }),
-    ...(ball.wicket && { wicket: true }),
+    start: STARTS[ball.seq % STARTS.length],
   };
 }
-
-const BATCH_INSTRUCTION = `You are a lively cricket commentator. The input is a JSON list of balls.
-Write one sentence of commentary, at most 25 words, for each ball, from that ball's facts only:
-the bowler, the batter, the runs the ball added and its result, plus the extra or the wicket when
-there is one. Describe only what happened, and do not invent details such as edges, fielders, the
-keeper or how the over went. Do not describe the weather or conditions, the pitch, the delivery (its
-length, line, pace or type), the shot, where the ball went, or how a batter got out. Write any number as digits. Do not mention the score, totals, overs,
-records, milestones, partnerships, free hits, other players, or what came before or after a ball:
-the facts do not say. Reply with a JSON list of strings, one per ball, in the same order, and
-nothing else.`;
 
 /**
  * Commentary for balls nobody was watching, written in one AI call: far fewer calls than one per
@@ -130,7 +210,7 @@ nothing else.`;
 export function createBatchCommentator(
   ai: Generate | null,
   { timeoutMs = 60_000 }: { timeoutMs?: number } = {},
-): (balls: (BallFacts & { seq: number })[]) => Promise<Map<number, string>> {
+): (balls: BallFacts[]) => Promise<Map<number, string>> {
   return async (balls) => {
     const lines = new Map<number, string>();
     if (!ai || balls.length === 0) return lines;
@@ -215,11 +295,22 @@ function rightExtrasAndWicket(line: string, { extraType, wicket }: BallFacts) {
   return wicket || !WICKET_CLAIM.test(line);
 }
 
+// Correct but flat: phrases that made most lines sound the same, brackets copied from the facts, and
+// the placeholders of the examples in the instruction.
+const FLAT =
+  /\b(bowls|delivers)( (the|a) (ball|delivery))? to\b|\bresult(s|ing|ed) in\b|\bsingle runs?\b|\b(0|zero) runs?\b|[()[\]{}]/i;
+const PLACEHOLDER = /\b(BOWLER|BATTER)\b/;
+
+/** Whether a line says the ball's runs more than once, as in "2 runs, 2 runs" or "a single for 1". */
+function repeatsRuns(line: string, numbers: number[]) {
+  return numbers.length + (line.match(/\bsingles?\b/gi) ?? []).length > 1;
+}
+
 /**
  * The AI's line if it is one short line whose numbers, in digits or words, all come from the facts,
  * that names no player but the ball's batter and bowler, makes no claim the ball data can't back up,
- * claims no extra or wicket the ball didn't have, and does not call a scoring ball a dot ball.
- * Otherwise null.
+ * claims no extra or wicket the ball didn't have, does not call the runs something they weren't, and is
+ * neither flat nor repetitive. Otherwise null.
  */
 export function checkedLine(text: string, ball: BallFacts): string | null {
   const { runs } = ball;
@@ -234,5 +325,10 @@ export function checkedLine(text: string, ball: BallFacts): string | null {
   const digits = (line.match(/\d+/g) ?? []).map(Number);
   const words = (line.toLowerCase().match(NUMBER_WORDS) ?? []).map((word) => NUMBERS.indexOf(word));
   if (runs > 0 && /\b(dot ball|maiden)\b/i.test(line)) return null;
-  return [...digits, ...words].every((number) => number === runs) ? line : null;
+  if (runs < 4 && /\bboundar(y|ies)\b/i.test(line)) return null;
+  if (runs < 6 && /\bmaximum\b/i.test(line)) return null;
+  if (runs !== 1 && /\bsingles?\b/i.test(line)) return null;
+  const numbers = [...digits, ...words];
+  if (FLAT.test(line) || PLACEHOLDER.test(line) || repeatsRuns(line, numbers)) return null;
+  return numbers.every((number) => number === runs) ? line : null;
 }
