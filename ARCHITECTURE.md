@@ -135,7 +135,9 @@ in step.
   need the AI.
 - **Ask the match**: the server computes the facts from the stored balls in code (`server/src/ask/facts.ts`),
   and the AI sees only those facts and the question. An answer with any number not in the facts,
-  or no answer, becomes "I can only answer from this match's data". When no AI replies, code answers
+  or no answer, becomes "I can only answer from this match's data". That check proves each number is
+  real, not that the sentence uses it rightly: the AI once called the score the target. So before the
+  chase starts, code answers questions about the target and the AI is not asked. When no AI replies, code answers
   the common questions from the same facts (`server/src/ask/simple-answers.ts`) and says what it can
   answer otherwise. 5 questions a minute per fan;
   up to 10 seconds for the AI.

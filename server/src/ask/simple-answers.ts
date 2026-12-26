@@ -50,6 +50,19 @@ function chaseAnswer(facts: MatchFacts): string {
   return `${chase.battingTeam} need ${count(chase.runsNeeded, "run")} off ${count(chase.ballsLeft, "ball")} to win, chasing ${chase.target}.`;
 }
 
+// A question about the target, in its usual wordings. "I need to know the score" is not one.
+const ABOUT_TARGET = /\b(target|chas(e|es|ed|ing)|required (run[- ]?)?rate)\b|\bruns?\b.*\bneed(s|ed)?\b|\bneed(s|ed)?\b.*\bto win\b/i;
+
+/**
+ * The answer to a question about the target while there is none, otherwise null. The AI doesn't get
+ * these: it took the score for the target, and the number check can't see that, as the score is a
+ * real number.
+ */
+export function noTargetYet(facts: MatchFacts, question: string): string | null {
+  if (facts.chase || ELSEWHERE.test(question) || !ABOUT_TARGET.test(question)) return null;
+  return chaseAnswer(facts);
+}
+
 /** The answer about who leads a list: the best of one innings, or of the whole match. */
 function topScorer(innings: InningsFacts[], where: string): string {
   const batters = innings.flatMap((i) => i.batters);

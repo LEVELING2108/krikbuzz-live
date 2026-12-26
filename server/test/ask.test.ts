@@ -98,13 +98,39 @@ test.each([
   expect(res.body).toEqual({ answer: CANNOT_ANSWER });
 });
 
-test.each(["UNKNOWN", "The target is UNKNOWN because the facts only cover the first innings."])(
-  "in the first innings, a fan who asks for the target hears there is none yet, not %j",
-  async (text) => {
+// Told the score is 10, the AI answered "Australia need to chase 10": a real number, but no target.
+test.each([
+  "What is the target?",
+  "what target do australia need to chase?",
+  "What Target Is Australia Chasing",
+  "How many runs do Australia need?",
+  "What do they need to win?",
+  "What is the required run rate?",
+])("before the chase starts, the code answers %j and the AI is not asked", async (question) => {
+  await bowlSomeBalls();
+  const ai = fakeAi({ text: "Australia need to chase 10 runs." });
+  const res = await ask(ai, { question }, { token: await newFan() });
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ answer: "India are batting first, so there is no target yet." });
+  expect(ai).not.toHaveBeenCalled();
+});
+
+test("once the chase starts, the AI answers a question about the target", async () => {
+  await bowlSomeBalls(1);
+  await bowlSomeBalls(2);
+  const ai = fakeAi({ text: "The target is 11." });
+  const res = await ask(ai, { question: "What is the target?" }, { token: await newFan() });
+  expect(res.body).toEqual({ answer: "The target is 11." });
+});
+
+test.each(["What was the target in the last match?", "I need to know the score", "Who will win?", "Who is likely to win?"])(
+  "before the chase starts, %j still goes to the AI",
+  async (question) => {
     await bowlSomeBalls();
-    const res = await ask(fakeAi({ text }), { question: "What is the target?" }, { token: await newFan() });
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ answer: "India are batting first, so there is no target yet." });
+    const ai = fakeAi({ text: "UNKNOWN" });
+    const res = await ask(ai, { question }, { token: await newFan() });
+    expect(ai).toHaveBeenCalledOnce();
+    expect(res.body).toEqual({ answer: CANNOT_ANSWER });
   },
 );
 
