@@ -10,6 +10,16 @@ test.each([
   "go kill yourself",
   "kys",
   "chutiya captain",
+  // Stretched, masked, joined or split up.
+  "fuuuck off", "FUCKYOU", "bitchhh", "sh!t bowler", "f*ck you", "what a load of s***", "f.u.c.k you", "f_u_c_k", "f-u-c-k",
+  // Other forms of the same words.
+  "fucked up umpire", "you bitches", "bastards", "sluts", "dickheads", "shitty bowling", "stfu",
+  // Hindi, in the spellings people type.
+  "chutiye", "madarchodd", "bhosdi ke", "bhosdiwale", "gaandu", "harami saala", "benchod", "kutte kamine", "teri maa ki",
+  // Threats and self-harm.
+  "go die", "i will kill you", "I'll kill u", "kill urself", "hope you die",
+  // Insults aimed at someone in the chat.
+  "you are an idiot", "you're a complete moron", "u r so dumb", "shut up you stupid moron", "you idiots", "are you stupid?",
 ])("the word filter blocks %j", (text) => {
   expect(containsAbuse(text)).toBe(true);
 });
@@ -21,9 +31,30 @@ test.each([
   "He got assistance from the keeper",
   "Classic cover drive",
   "Need 30 off 12, they will kill it",
+  "Harshit Rana to Ashit, what a spell",
+  "Shot of the day!", "He smashed it!", "shoot, that was close",
+  "Kohli killed that chase", "This pitch is dead", "Bat first after the toss",
+  "Gill 50* off 30", "6*4 is 24", "S K Y is on fire", "A B D, what a player", "4 4 6 1 0 what an over",
+  "MCC rules say that is out", "BCCI should host here bc the crowd is great",
+  "That was a stupid shot", "Told you stupid shots lose games", "You are not an idiot, that was a good call",
+  "here we go die hard fans", "Who will you pick, the losers of the toss?", "Class act, what a cover drive",
 ])("the word filter allows %j", (text) => {
   expect(containsAbuse(text)).toBe(false);
 });
+
+test.each(["BLOCK", "Block.", "**BLOCK**", '"BLOCK"', "BLOCK - insult aimed at a fan", "BLOCKED"])(
+  "an AI answer of %j blocks the message", async (answer) => {
+    expect(await aiModerator(async () => ({ text: answer }))("subtle abuse")).toBe("block");
+  });
+
+test.each(["ALLOW", "allow.", "**ALLOW**", "ALLOWED"])("an AI answer of %j allows the message", async (answer) => {
+  expect(await aiModerator(async () => ({ text: answer }))("nice shot")).toBe("allow");
+});
+
+test.each(["", "I would not block this", "UNBLOCK", "The message is fine"])(
+  "an AI answer of %j is no verdict, so the word filter decides", async (answer) => {
+    await expect(aiModerator(async () => ({ text: answer }))("nice shot")).rejects.toThrow("unexpected answer");
+  });
 
 /** A stand-in for fetch that answers like Gemini's generateContent. */
 function fakeGemini(answer: string | object, status = 200) {
