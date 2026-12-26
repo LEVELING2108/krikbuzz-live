@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../api";
 import { Header } from "../components/Header";
+import { InstallApp } from "../components/InstallApp";
 import { EmptyState, ErrorState } from "../components/States";
 import { StatusPill, statusWord } from "../components/StatusPill";
 import { pushSupported, WicketAlerts } from "../components/WicketAlerts";
@@ -71,6 +72,7 @@ export function MatchList() {
               ))}
             </ul>
             <p className="muted small">Tap a match to follow it ball by ball.</p>
+            <InstallApp />
           </>
         )}
       </main>

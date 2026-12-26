@@ -62,7 +62,7 @@ the `demo` match.
 | G2 AI innings summary | Done | When an innings ends: a summary and 3 highlights, written from computed facts only, stored once and shown in the feed under the innings break; a built summary is used if the AI fails or adds a number or name not in the facts |
 | Bonus: voice Ask the match | Done | Mic button on the Ask tab: the browser's speech recognition (Chrome, Edge, Safari) fills the question and sends it to the same `/ask`; hidden where the browser has none |
 | Bonus: push notifications for wickets | Done | "Wicket alerts" switch under the match card, for a logged-in fan: the browser subscribes with its push service and the server pushes "Wicket! India 44/2" with the bowler, batter and overs when a wicket falls, for 2 hours. Tapping the alert opens the match. Needs `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`; without them there is no switch |
-| Bonus: offline scorecard (PWA) | Done | Installable (manifest and icons). A hand-written service worker (`web/public/sw.js`) keeps the app and the last good copy of the match list, balls and summaries; offline, the match opens with its last score and says "You're offline · last ball at 15:42" |
+| Bonus: offline scorecard (PWA) | Done | Installable (manifest and icons), with an "Install app" button on the match list where the browser allows it, and a tip on iPhones. A hand-written service worker (`web/public/sw.js`) keeps the app and the last good copy of the match list, balls and summaries; offline, the match opens with its last score and says "You're offline · last ball at 15:42" |
 
 Interpretation: the brief scores 3 points for "the next one" bucket. We give 3 for either bucket
 next to the right one (for `6-10`, both `0-5` and `11+`).
