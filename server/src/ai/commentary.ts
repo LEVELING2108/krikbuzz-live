@@ -272,41 +272,65 @@ function factsOf(ball: BallFacts) {
 
 /**
  * Commentary for balls nobody was watching, written in one AI call: far fewer calls than one per
- * ball, so the free quotas cover every ball. Each line is checked like a live one. Returns the
- * accepted lines by seq; a ball with no line keeps its template. Never throws.
+ * ball, so the free quotas cover every ball. A reply with the wrong number of lines can't be matched
+ * to its balls, so the batch is asked for once more in two halves: shorter lists are easier to get
+ * right. Each line is checked like a live one. Returns the accepted lines by seq; a ball with no
+ * line keeps its template. Never throws.
  */
 export function createBatchCommentator(
   ai: Generate | null,
   { timeoutMs = 60_000 }: { timeoutMs?: number } = {},
 ): (balls: BallFacts[]) => Promise<Map<number, string>> {
-  return async (balls) => {
-    const lines = new Map<number, string>();
-    if (!ai || balls.length === 0) return lines;
+  /** The AI's reply for these balls: one text per ball, or null if it was not such a list. */
+  async function ask(generate: Generate, balls: BallFacts[]): Promise<string[] | null> {
+    const reply = await withTimeout(
+      generate({
+        instruction: BATCH_INSTRUCTION,
+        input: JSON.stringify(balls.map(factsOf)),
+        maxOutputTokens: 200 + 60 * balls.length,
+      }),
+      timeoutMs,
+    );
+    if ("refused" in reply) return [];
+    const texts = parseList(reply.text);
+    return texts?.length === balls.length ? texts : null;
+  }
+
+  async function write(balls: BallFacts[], lines: Map<number, string>, mayHalve: boolean): Promise<void> {
+    if (!ai || balls.length === 0) return;
     try {
-      const reply = await withTimeout(
-        ai({
-          instruction: BATCH_INSTRUCTION,
-          input: JSON.stringify(balls.map(factsOf)),
-          maxOutputTokens: 200 + 60 * balls.length,
-        }),
-        timeoutMs,
-      );
-      if ("refused" in reply) return lines;
-      const texts = parseList(reply.text);
-      if (!texts || texts.length !== balls.length) {
-        console.warn(`AI batch commentary was not a list of ${balls.length} lines, so the templates stay`);
-        return lines;
+      const texts = await ask(ai, balls);
+      if (!texts) {
+        const halve = mayHalve && balls.length > 1;
+        console.warn(
+          `AI batch commentary was not a list of ${balls.length} lines, so ` +
+            (halve ? "it is asked for again in two halves" : "the templates stay"),
+        );
+        if (!halve) return;
+        // One after the other, to go easy on the free per-minute limits.
+        const middle = Math.ceil(balls.length / 2);
+        await write(balls.slice(0, middle), lines, false);
+        await write(balls.slice(middle), lines, false);
+        return;
       }
+      if (texts.length === 0) return; // Refused.
+      const before = lines.size;
       balls.forEach((ball, i) => {
         const line = checkedLine(texts[i]!, ball);
         if (line) lines.set(ball.seq, line);
       });
-      if (lines.size < balls.length) {
-        console.warn(`${balls.length - lines.size} of ${balls.length} AI batch lines were rejected, so those keep the template`);
+      const rejected = balls.length - (lines.size - before);
+      if (rejected > 0) {
+        console.warn(`${rejected} of ${balls.length} AI batch lines were rejected, so those keep the template`);
       }
     } catch (error) {
       console.error("AI batch commentary failed, so the templates stay:", (error as Error).message);
     }
+  }
+
+  return async (balls) => {
+    const lines = new Map<number, string>();
+    await write(balls, lines, true);
     return lines;
   };
 }
