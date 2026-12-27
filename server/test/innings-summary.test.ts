@@ -48,6 +48,15 @@ test("a chase is summed up with the result", () => {
   });
 });
 
+// The score is the chasing side's, so it must never read as the winner's when the chase fell short.
+test.each([
+  ["lost", 6, "India won by 9 runs. Australia made 6/0 in 10.0 overs."],
+  ["tied", 15, "Match tied. Australia made 15/0 in 10.0 overs."],
+])("a chase that is %s says which side made the score", (_label, runs, summary) => {
+  const chase = Array.from({ length: 60 }, (_, i) => ball(4, "Dan", "Ravi", i < runs ? 1 : 0));
+  expect(builtSummary(summaryFacts(match, [...india, ...chase], 4)).summary).toBe(summary);
+});
+
 function fakeAi(reply: string | Error | "refused" | "hang") {
   const calls: { instruction: string; input: string }[] = [];
   const generate: Generate = async (request) => {
