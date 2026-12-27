@@ -44,7 +44,8 @@ test("the button shows once the browser can install the app, and opens its insta
 
   const { prompt, event } = offer();
   expect(event.defaultPrevented).toBe(true);
-  await ui.click(button()!);
+  // Found, not read at once: an offer can land just before the screen starts listening for it.
+  await ui.click(await screen.findByRole("button", { name: "Install app" }));
   expect(prompt).toHaveBeenCalledOnce();
   // An offer works once, so the button goes until the browser makes another.
   expect(button()).not.toBeInTheDocument();
