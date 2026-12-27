@@ -20,6 +20,10 @@ test("balls a fan has just opened may use Cloudflare too, but only after the oth
   expect(share("catch-up", ALL)).toEqual(["Gemini", "OpenRouter", "Cloudflare"]);
 });
 
+test("the summary of an innings a fan is watching may use Cloudflare too, but only after the others", () => {
+  expect(share("watched-summary", ALL)).toEqual(["Gemini", "OpenRouter", "Cloudflare"]);
+});
+
 test("a job whose own providers have no key uses the ones that do", () => {
   expect(share("live", ["Groq"])).toEqual(["Groq"]);
   expect(share("background", ["Groq", "Cloudflare"])).toEqual(["Groq", "Cloudflare"]);
