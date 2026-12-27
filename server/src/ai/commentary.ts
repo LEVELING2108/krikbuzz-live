@@ -358,7 +358,7 @@ const NOT_IN_THE_DATA = new RegExp(
 const INVENTED_DETAIL = new RegExp(
   "\\b(overcast|cloud|cloudy|clouds|rain|sun|sunny|wind|windy|dew|humid|weather|conditions|crowd|stadium|" +
     "pitch|crease|pads|full|fuller|full-length|full toss|short|length|yorker|bouncer|bumper|line|" +
-    "outside off|off stump|leg stump|stumps|pace|slower|spin|spinner|swing|seam|googly|" +
+    "(?:leg|off)[- ]side|outside off|off stump|leg stump|stumps|pace|slower|spin|spinner|swing|seam|googly|" +
     "glide|glides|glided|drive|drives|driven|pull|pulls|pulled|cut|cuts|sweep|sweeps|swept|flick|flicks|flicked|glance|glances|" +
     "clip|clips|clipped|hook|hooks|hooked|nudge|nudges|nudged|edge|edges|edged|nick|nicked|" +
     "defend|defends|defended|block|blocks|blocked|" +
@@ -416,9 +416,9 @@ function repeatsRuns(line: string, numbers: number[]) {
 
 /**
  * The AI's line if it is one short line whose numbers, in digits or words, all come from the facts,
- * that names no player but the ball's batter and bowler, makes no claim the ball data can't back up,
- * claims no extra or wicket the ball didn't have, does not call the runs something they weren't, and is
- * neither flat nor repetitive. Otherwise null.
+ * that names the ball's batter or bowler (so not just "Dot ball!") and no other player, makes no claim
+ * the ball data can't back up, claims no extra or wicket the ball didn't have, does not call the runs
+ * something they weren't, and is neither flat nor repetitive. Otherwise null.
  */
 export function checkedLine(text: string, ball: BallFacts): string | null {
   const { runs } = ball;
@@ -426,6 +426,7 @@ export function checkedLine(text: string, ball: BallFacts): string | null {
   if (!line || line.length > MAX_LENGTH || /\n/.test(line)) return null;
   if (NOT_IN_THE_DATA.test(line) || INVENTED_DETAIL.test(line)) return null;
   if (!rightExtrasAndWicket(line, ball) || swapsPlayers(line, ball.batter)) return null;
+  if (![ball.batter, ball.bowler].some((name) => name.split(" ").some((part) => line.includes(part)))) return null;
   const others = PLAYERS.filter((name) => name !== ball.batter && name !== ball.bowler);
   const own = new Set([ball.batter, ball.bowler].flatMap((name) => name.split(" ")));
   const named = others.flatMap((name) => name.split(" ")).filter((part) => !own.has(part));
