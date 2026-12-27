@@ -117,7 +117,8 @@ test.each(EVERY_RESULT)("the AI is given real words to begin with for %o, differ
   for (let seq = 0; seq < 6; seq++) {
     const { start } = await requestFor({ ...delivery, seq });
     expect(start === delivery.batter || start === delivery.bowler || /^[A-Z][\w -]*!$/.test(start)).toBe(true);
-    expect(checkedLine(start, delivery)).toBe(start);
+    // With a player named, as every line must, the words themselves break no rule.
+    expect(checkedLine(`${start} Mehta`, delivery)).toBe(`${start} Mehta`);
     expect(start).not.toBe(previous);
     previous = start;
   }
@@ -210,7 +211,7 @@ test.each([
 });
 
 test.each([
-  ["a wide on a wide", ball(2, "wide"), "Thornton sends it down the leg side for a wide, 2 runs in all."],
+  ["a wide on a wide", ball(2, "wide"), "Thornton strays for a wide, 2 runs in all."],
   ["a no-ball on a no-ball", ball(5, "no-ball"), "A no-ball from Thornton, and Mehta cashes in for 5."],
   ["a leg-bye on a leg-bye", ball(1, "leg-bye"), "Mehta scampers a leg-bye off Thornton."],
   ["byes on byes", ball(2, "bye"), "Thornton beats Mehta and they run 2 byes."],
@@ -421,4 +422,21 @@ test("a batch that fails outright is not asked for again: every provider has alr
 
 test("without an AI, a batch gets no lines", async () => {
   expect(await createBatchCommentator(null)(unwatched)).toEqual(new Map());
+});
+
+// Lines the small model wrote on the live link.
+const facing = { seq: 1, batter: "Aarav Mehta", bowler: "Hugo Lane", runs: 0, extraType: "none", wicket: false } as const;
+
+test.each(["Dot ball!", "Nothing doing!", "Tight stuff, and nothing comes of it."])(
+  "a line that names neither player is rejected: %s",
+  (line) => expect(checkedLine(line, facing)).toBeNull(),
+);
+
+test.each(["Dot ball! Hugo Lane wins the battle.", "Nothing doing for Mehta."])(
+  "a line that names one of the players, even by surname, is kept: %s",
+  (line) => expect(checkedLine(line, facing)).toBe(line),
+);
+
+test.each(["leg side", "leg-side", "off side"])("a line that says where the ball went is rejected: %s", (side) => {
+  expect(checkedLine(`Aarav Mehta gets nothing from Hugo Lane's ${side} offering.`, facing)).toBeNull();
 });
