@@ -42,9 +42,11 @@ export function summaryFacts(match: { teamA: string; teamB: string }, balls: Del
 /** A summary built from the facts alone: used when the AI is not set up, fails or is rejected. */
 export function builtSummary({ innings, target, result }: SummaryFacts): InningsSummary {
   const score = `${innings.runs}/${innings.wickets} in ${innings.overs} overs`;
-  const summary = result
-    ? `${result}, making ${score}.`
-    : `${innings.battingTeam} made ${score}, setting ${target!.team} ${target!.runs} to win.`;
+  const made = `${innings.battingTeam} made ${score}`;
+  // The score is the chasing side's, so it follows straight on from the result only if they won.
+  const summary = !result
+    ? `${made}, setting ${target!.team} ${target!.runs} to win.`
+    : result.startsWith(`${innings.battingTeam} won`) ? `${result}, making ${score}.` : `${result}. ${made}.`;
 
   const top = innings.batters[0]!;
   const bowler = innings.bowlers[0]!;
