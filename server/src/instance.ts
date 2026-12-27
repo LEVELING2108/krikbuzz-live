@@ -4,7 +4,7 @@ import { createChain, type Provider } from "./ai/chain.js";
 import { createBatchCommentator, createCommentator } from "./ai/commentary.js";
 import { createGemini } from "./ai/gemini.js";
 import { createOpenAiCompatible } from "./ai/openai-compatible.js";
-import { providersFor } from "./ai/shares.js";
+import { providersFor, type Job } from "./ai/shares.js";
 import { aiModerator, createModerator } from "./chat/moderation.js";
 import { createPool } from "./db/pool.js";
 import webpush from "web-push";
@@ -12,7 +12,7 @@ import { runWhileLeader } from "./live/leader.js";
 import { createWicketAlerts } from "./push/alerts.js";
 import { connectRedis } from "./live/redis.js";
 import { createLiveServer } from "./server.js";
-import { createSummarizer } from "./summary/summary.js";
+import { createSummarizer, type SummaryFacts } from "./summary/summary.js";
 
 // One instance of the server. index.ts runs one, or, with REDIS_URL set, two that share Redis (G1).
 const port = Number(process.env.PORT) || 3000;
@@ -104,13 +104,18 @@ const catchUpProviders = providersFor("catch-up", providersWith(30_000));
 const catchUp = catchUpProviders.length > 0
   ? { commentate: createBatchCommentator(createChain(catchUpProviders), { timeoutMs: 100_000 }) }
   : undefined;
-// One summary per finished innings, about one every 3 minutes.
-const summarize = createSummarizer(providers.length > 0 ? createChain(providersFor("background", providers)) : null);
+// One summary per finished innings, about one every 3 minutes. One a fan is waiting to see may ask
+// one provider more.
+const summaryAi = (job: Job) => createSummarizer(providers.length > 0 ? createChain(providersFor(job, providers)) : null);
+const summarizeWatched = summaryAi("watched-summary");
+const summarizeUnwatched = summaryAi("background");
+const summarize = (facts: SummaryFacts, watched: boolean) => (watched ? summarizeWatched : summarizeUnwatched)(facts);
 if (ai) {
   console.log(`AI providers for Ask and chat, in order: ${fanProviders.map((p) => p.name).join(", ")}`);
   console.log(`AI providers for live commentary, in order: ${commentaryProviders.map((p) => p.name).join(", ")}`);
   console.log(`AI providers for recent balls when a fan opens the match, in order: ${catchUpProviders.map((p) => p.name).join(", ")}`);
-  console.log(`AI providers for batches and summaries, in order: ${batchProviders.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for batches and unwatched summaries, in order: ${batchProviders.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for the summary of an innings a fan is watching, in order: ${providersFor("watched-summary", providers).map((p) => p.name).join(", ")}`);
 }
 else console.warn("No AI key is set: AI features use their fallbacks");
 

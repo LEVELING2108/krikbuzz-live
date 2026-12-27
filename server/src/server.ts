@@ -32,8 +32,8 @@ interface Options extends Omit<HubOptions, "onJoin">, Pick<SimulatorOptions, "in
   batchSize?: number;
   /** Gets AI lines for the balls on screen when a fan opens a match. Without it they keep the template. */
   catchUp?: CatchUpOptions;
-  /** Sums up an innings once it ends. Must not throw. */
-  summarize?: (facts: SummaryFacts) => Promise<InningsSummary>;
+  /** Sums up an innings once it ends, told whether a fan was watching then. Must not throw. */
+  summarize?: (facts: SummaryFacts, watched: boolean) => Promise<InningsSummary>;
   /** The built web app, served alongside the API. */
   webDir?: string | null;
   /** Carries messages to the fans of every instance. One instance needs no more than the default. */
@@ -197,12 +197,13 @@ export function createLiveServer({
     seenInnings.set(ball.matchId, ball.innings);
     const ended = ball.innings - 1;
     if (ended < 1) return;
+    const seen = watched(ball.matchId);
     try {
       if (await hasSummary(pool, ball.matchId, ended)) return;
       const match = await findMatch(pool, ball.matchId);
       if (!match) return;
       const facts = summaryFacts(match, await listInningsMatchBalls(pool, ball.matchId, ended), ended);
-      const summary = await summarize(facts);
+      const summary = await summarize(facts, seen);
       // Stored once: a second server summing up the same innings changes nothing.
       if (await saveSummary(pool, ball.matchId, ended, summary)) {
         bus.publish(ball.matchId, { type: "summary", innings: ended, ...summary });

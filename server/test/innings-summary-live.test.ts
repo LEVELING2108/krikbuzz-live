@@ -41,7 +41,7 @@ async function nearlyDoneInnings() {
   }
 }
 
-async function listen(summarize: (facts: SummaryFacts) => Promise<InningsSummary>) {
+async function listen(summarize: (facts: SummaryFacts, watched: boolean) => Promise<InningsSummary>) {
   // Every ball a dot ball, so the innings ends when expected.
   live = createLiveServer({ pool: db.pool, jwtSecret: "unused", random: () => 0, summarize });
   await new Promise<void>((resolve) => live.server.listen(0, "127.0.0.1", resolve));
@@ -91,6 +91,24 @@ test("an innings is summed up once, even when the server restarts in the next on
   await live.simulator.step();
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(again).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["watched when a fan has the match open", true],
+  ["unwatched when every fan has left", false],
+])("an ended innings is summed up as %s", async (_label, stays) => {
+  await nearlyDoneInnings();
+  const summarize = vi.fn(async (_facts: SummaryFacts, _watched: boolean) => summary);
+  await listen(summarize);
+  await expect.poll(() => live.hub.hasFans("demo")).toBe(true);
+  if (!stays) socket!.terminate();
+  await expect.poll(() => live.hub.hasFans("demo")).toBe(stays);
+
+  await live.simulator.step();
+  await live.simulator.step();
+  await expect.poll(() => summarize.mock.calls.map(([, watched]) => watched)).toEqual([stays]);
+  // Saved before the test ends, or the row would turn up in the next one.
+  await expect.poll(async () => (await db.pool.query("SELECT 1 FROM innings_summaries")).rowCount).toBe(1);
 });
 
 test("summaries are listed newest first, and a missing match is 404", async () => {
