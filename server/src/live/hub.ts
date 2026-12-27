@@ -16,6 +16,8 @@ export interface HubOptions {
   heartbeatMs?: number;
   /** Names this instance in an X-Instance header on each WebSocket connection. */
   instance?: string | null;
+  /** Called each time a fan has opened a match and is live. Must not throw. */
+  onJoin?: (matchId: string) => void;
 }
 
 interface Fan {
@@ -33,12 +35,14 @@ export class Hub {
   private readonly wss: WebSocketServer;
   private readonly fans = new Set<Fan>();
   private readonly heartbeat: NodeJS.Timeout;
+  private readonly onJoin: (matchId: string) => void;
 
   constructor(
     server: Server,
     private readonly pool: Pool,
-    { heartbeatMs = 30_000, instance = null }: HubOptions = {},
+    { heartbeatMs = 30_000, instance = null, onJoin = () => {} }: HubOptions = {},
   ) {
+    this.onJoin = onJoin;
     // Fans only listen, so there is no reason to accept a large message.
     this.wss = new WebSocketServer({ server, path: "/ws", maxPayload: 1024 });
     this.wss.on("connection", (socket, request) => void this.join(socket, request));
@@ -112,6 +116,7 @@ export class Hub {
       }
       for (const ball of fan.waiting ?? []) this.send(fan, ball);
       fan.waiting = null;
+      this.onJoin(matchId);
     } catch (error) {
       console.error("Replay failed:", error);
       socket.close(SERVER_ERROR, "Please reconnect");

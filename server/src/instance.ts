@@ -99,11 +99,17 @@ const batchProviders = providersFor("background", providersWith(30_000));
 const commentateBatch = createBatchCommentator(batchProviders.length > 0 ? createChain(batchProviders) : null, {
   timeoutMs: 150_000,
 });
+// When a fan opens the match, the recent balls that still have only the template get AI lines.
+const catchUpProviders = providersFor("catch-up", providersWith(30_000));
+const catchUp = catchUpProviders.length > 0
+  ? { commentate: createBatchCommentator(createChain(catchUpProviders), { timeoutMs: 100_000 }) }
+  : undefined;
 // One summary per finished innings, about one every 3 minutes.
 const summarize = createSummarizer(providers.length > 0 ? createChain(providersFor("background", providers)) : null);
 if (ai) {
   console.log(`AI providers for Ask and chat, in order: ${fanProviders.map((p) => p.name).join(", ")}`);
   console.log(`AI providers for live commentary, in order: ${commentaryProviders.map((p) => p.name).join(", ")}`);
+  console.log(`AI providers for recent balls when a fan opens the match, in order: ${catchUpProviders.map((p) => p.name).join(", ")}`);
   console.log(`AI providers for batches and summaries, in order: ${batchProviders.map((p) => p.name).join(", ")}`);
 }
 else console.warn("No AI key is set: AI features use their fallbacks");
@@ -140,6 +146,7 @@ const { server, hub, simulator } = createLiveServer({
   ai,
   commentate,
   commentateBatch,
+  catchUp,
   summarize,
   webDir,
   bus: shared?.bus,
