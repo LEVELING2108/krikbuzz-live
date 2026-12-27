@@ -129,7 +129,7 @@ docker-compose.yml     local Postgres and Valkey
 | `GET /api/matches/:id/leaderboard` | anyone | `{leaderboard}` |
 | `GET /api/matches/:id/chat` | anyone | the latest 50 messages |
 | `POST /api/matches/:id/chat` | logged in | 201; 422 if moderation refuses it; 429 for too many |
-| `POST /api/matches/:id/ask` | logged in | `{answer}`; 429 after 5 a minute; 503 when no AI answers |
+| `POST /api/matches/:id/ask` | logged in | `{answer}`; 429 after 5 a minute. When no AI answers, common questions are answered in code |
 | `GET /api/matches/:id/summaries` | anyone | `{summaries}`, the latest innings summaries |
 | `GET /api/push/key` | anyone | `{publicKey}`; 404 when wicket alerts aren't set up |
 | `POST /api/matches/:id/push` | logged in | 201; 400 for a subscription that isn't from a browser push service |
