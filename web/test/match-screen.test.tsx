@@ -267,11 +267,19 @@ test("offline, the match says so and when the last ball shown was bowled; back o
   const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   act(() => void window.dispatchEvent(new Event("offline")));
   // A status, so screen readers hear it too.
-  expect(screen.getByText("You're offline · last ball at 15:42")).toHaveAttribute("role", "status");
+  expect(await screen.findByText("You're offline · last ball at 15:42")).toHaveAttribute("role", "status");
 
   onLine.mockReturnValue(true);
   act(() => void window.dispatchEvent(new Event("online")));
-  expect(screen.queryByText(/offline/)).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText(/offline/)).not.toBeInTheDocument());
+});
+
+test("going offline just as the match appears, before the page listens for it, still shows the note", async () => {
+  // Online when the page is drawn, offline a moment later, with the event already gone.
+  vi.spyOn(navigator, "onLine", "get").mockReturnValueOnce(true).mockReturnValue(false);
+  fakeApi(list, { status: 200, body: { balls: played } });
+  open();
+  expect(await screen.findByText(/^You're offline/)).toBeInTheDocument();
 });
 
 test("opened offline, the note shows from the start", async () => {

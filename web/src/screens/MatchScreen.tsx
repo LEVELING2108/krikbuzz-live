@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject, type UIEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject, type UIEvent } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -224,20 +224,18 @@ function useMediaQuery(query: string) {
   return matches;
 }
 
-/** Whether the browser has a network, following it as it comes and goes. */
-function useOnline() {
-  const [online, setOnline] = useState(() => navigator.onLine);
-  useEffect(() => {
-    const update = () => setOnline(navigator.onLine);
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
-  }, []);
-  return online;
+function listenOnline(changed: () => void) {
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
+  return () => {
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
+  };
 }
+
+/** Whether the browser has a network, following it as it comes and goes. React reads it again once
+ * it is listening, so a change just before that isn't missed. */
+const useOnline = () => useSyncExternalStore(listenOnline, () => navigator.onLine);
 
 /** A time as the fan's clock shows it, in 24 hours: "15:42". */
 function clockTime(iso: string) {
