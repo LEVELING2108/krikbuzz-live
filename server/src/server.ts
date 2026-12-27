@@ -4,8 +4,9 @@ import { createCommentator, templateLine } from "./ai/commentary.js";
 import type { Generate } from "./ai/generate.js";
 import { createApp } from "./app.js";
 import type { Moderator } from "./chat/moderation.js";
-import type { Limits } from "./chat/rate-limit.js";
+import { memoryLimits, type Limits } from "./chat/rate-limit.js";
 import { localBus, type Bus } from "./live/bus.js";
+import { createCatchUp, type CatchUpOptions } from "./live/catch-up.js";
 import { Hub, type HubOptions } from "./live/hub.js";
 import { setCommentary, type Ball } from "./matches/balls.js";
 import { leaderboard, scoreFinishedOvers } from "./predictions/scoring.js";
@@ -14,7 +15,7 @@ import { findMatch } from "./matches/matches.js";
 import { hasSummary, listInningsMatchBalls, saveSummary } from "./summary/store.js";
 import { createSummarizer, summaryFacts, type InningsSummary, type SummaryFacts } from "./summary/summary.js";
 
-interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "random"> {
+interface Options extends Omit<HubOptions, "onJoin">, Pick<SimulatorOptions, "intervalMs" | "random"> {
   pool: Pool;
   jwtSecret: string;
   moderator?: Moderator;
@@ -29,6 +30,8 @@ interface Options extends HubOptions, Pick<SimulatorOptions, "intervalMs" | "ran
   commentateBatch?: (balls: Ball[]) => Promise<Map<number, string>>;
   /** The most balls sent in one batch. An innings is sent when it ends, or once this many wait. */
   batchSize?: number;
+  /** Gets AI lines for the balls on screen when a fan opens a match. Without it they keep the template. */
+  catchUp?: CatchUpOptions;
   /** Sums up an innings once it ends. Must not throw. */
   summarize?: (facts: SummaryFacts) => Promise<InningsSummary>;
   /** The built web app, served alongside the API. */
@@ -62,10 +65,11 @@ export function createLiveServer({
   commentate = createCommentator(null),
   commentateBatch,
   batchSize = 70,
+  catchUp,
   summarize = createSummarizer(null),
   webDir = null,
   bus = localBus(),
-  limits,
+  limits = memoryLimits(),
   presenceMs = 3000,
   instance = null,
   alertWicket = async () => {},
@@ -98,7 +102,16 @@ export function createLiveServer({
       pushPublicKey,
     }),
   );
-  const hub = new Hub(server, pool, { heartbeatMs, instance });
+  const fillIn = catchUp && createCatchUp({
+    pool,
+    limits,
+    publish: async (ball, line) => {
+      await publishCommentary(ball, line);
+      // It has its line now, so its innings' batch need not ask for one.
+      waiting.set(ball.matchId, (waiting.get(ball.matchId) ?? []).filter(({ seq }) => seq !== ball.seq));
+    },
+  }, catchUp);
+  const hub = new Hub(server, pool, { heartbeatMs, instance, onJoin: (matchId) => void fillIn?.(matchId) });
   // When another instance last said it has fans of a match. A ball's live AI line is for any fan
   // watching, on whichever instance; the instance bowling it may have none of its own.
   const watchedElsewhere = new Map<string, number>();
